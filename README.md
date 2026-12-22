@@ -1,2 +1,72 @@
-# gd-pathfinder
-Geode mod for Geometry Dash 2.2x: automatic level pathfinder with in-game GUI
+# DaPath
+
+DaPath finds routes through Geometry Dash levels and saves successful runs as `.gdr2` replays. It runs locally on Windows x64 with **Geometry Dash 2.2091** and **Geode 6.1**.
+
+## First run
+
+1. Download `damia.dapath.geode` from the [latest release](https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest), copy it into `Geometry Dash\geode\mods` and restart the game.
+2. Open a level and click the blue **Pathfind** button. On a main level it's at the top. On downloaded and editor levels it's next to the back arrow.
+3. After a clear, open **Play → Replay** to watch the run or **Play → Replays** to open the folder.
+
+Start outside practice mode, with other bots, noclip, Click Between Frames and physics overrides turned off. If you have GD Solver installed separately, disable it first. Both mods hook the same game functions.
+
+The playfield can go dark while DaPath works. **F5** toggles rendering during a classic solve. **F2** pauses or resumes, and **F9** returns to the level screen.
+
+## Picking a mode
+
+**Pathfind** uses your saved settings and resumes a matching partial route when it can. To start over, open **Play → Solve** and restart the search. To play the level yourself, choose **Normal**.
+
+- **Solve** is the usual starting point for classic levels. It predicts a route, runs it in the game and revisits the parts that failed. You can ask it to collect coins.
+- **Burst** tries short input changes in the game. If it keeps dying in the same spot, it can try a burst of clicks around that obstacle.
+- **Platformer** levels use experimental steering in either mode. The player can jump and backtrack, but mazes, switches and long waits can still cause trouble.
+
+For a tight classic level, leave **Section search** on and **Avoid glitches** off. If a shortcut leads to a dead end, Solve can rewind to a missed portal or try another lane. Burst can also go back to an earlier fork.
+
+## Timing
+
+**Natural timing** is on by default. The cube aims for jumps with room to land. The ship favors gentle arcs away from the floor and ceiling. The wave holds longer diagonals when there's space and can still turn on consecutive ticks in a narrow gap.
+
+On a fresh single-player solve, DaPath can try combining short wave taps. It keeps the original inputs handy in case the edited route clips a corner. The solver compares a limited number of alternatives, so a clear can still contain unnecessary inputs.
+
+Testing aims for 15× speed. The winning classic replay runs at 1×. Search time depends on the level and your PC. The physics rate stays at 240 ticks per game second.
+
+Burst defaults to 1,500 attempts and a maximum of 10,000 presses per second. Set **Maximum burst CPS** to zero to disable extra presses. Several presses on the same tick can count toward a click counter, but the icon only moves once per tick. See [replay timing](docs/format.md) for details.
+
+## Replay files
+
+```text
+%LOCALAPPDATA%\GeometryDash\geode\mods\damia.dapath\replays
+```
+
+A file might be called `DaPath-My-Level-12345.gdr2`. A second clear gets a numbered suffix. Changing the settings leaves existing files alone, so start a fresh solve to get a different route.
+
+DaPath marks automated runs as tool-assisted and blocks game records. It only exports standalone runs that clear from the beginning. Partial searches, checkpoint-only clears, multi-attempt routes and player takeovers stay out of the replay folder.
+
+If a replay goes out of sync, check the level revision, physics rate and other mods first. Random triggers and some two-player mechanics can also change the outcome. An editor level without a stable ID may lose its link to an older plan.
+
+## Building from source
+
+Use PowerShell 7.3 or newer with Git, CMake 3.25+, the Visual Studio 2022 C++ build tools and the Windows SDK. Install Python to include the course tests.
+
+```powershell
+./build.ps1
+```
+
+The script downloads pinned dependencies into `build-tools`, applies a local Geode header fix for MSVC 19.44 and runs the tests. It leaves `damia.dapath.geode` in the project folder. Copy it into Geode when you're ready to use it.
+
+To test the solver without installing GD or Geode, run these commands in a developer shell with Ninja and Python available.
+
+```powershell
+cmake -S . -B build-test -G Ninja -DCMAKE_BUILD_TYPE=Release -DDAPATH_GAME=OFF
+cmake --build build-test --parallel 2
+ctest --test-dir build-test --output-on-failure
+python tests/classic.py build-test/dp/leveldp.exe
+```
+
+To check a recorded cube route, run `python tests/robustness.py PATH_TO_LEVELDP SESSION_DIRECTORY PLAN_TXT`. It shifts one jump at a time by a tick in either direction and leaves the original file alone. See [test results](docs/validation.md) for the measurements and their limits.
+
+## Credits
+
+DaPath builds on [GD Solver v0.10.0](https://github.com/gdsolver/gdsolver/tree/b177d75a490464850a6792c65dbff9295ed60974), including its classic physics model, search, game hooks and record protection. The upstream self-updater is disabled. The replay format follows [GDReplayFormat](https://github.com/maxnut/GDReplayFormat/tree/gdr2).
+
+[MIT license](LICENSE)

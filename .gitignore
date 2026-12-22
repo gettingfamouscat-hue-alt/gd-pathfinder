@@ -1,0 +1,9 @@
+/build*/
+/out/
+/.vs/
+*.user
+/*.log
+/*.geode
+/*.gdr2
+/DaPath-source.zip
+__pycache__/
