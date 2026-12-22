@@ -5,8 +5,10 @@ DaPath finds routes through Geometry Dash levels and saves successful runs as `.
 ## First run
 
 1. Download `damia.dapath.geode` from the [latest release](https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest), copy it into `Geometry Dash\geode\mods` and restart the game.
-2. Open a level and click the blue **Pathfind** button. On a main level it's at the top. On downloaded and editor levels it's next to the back arrow.
-3. After a clear, open **Play → Replay** to watch the run or **Play → Replays** to open the folder.
+2. Open a level. Click **Play** to play it yourself or the blue **Pathfind** button to start a search. On main levels, Pathfind sits at the top. On downloaded and editor levels, it's next to the back arrow.
+3. After a clear, **Shift-click Pathfind** to watch the replay or **Ctrl-click Pathfind** to open the folder.
+
+Clicking or holding **Play** always goes straight to the game's normal level launch. Geometry Dash may still ask about missing songs or high object counts.
 
 Start outside practice mode, with other bots, noclip, Click Between Frames and physics overrides turned off. If you have GD Solver installed separately, disable it first. Both mods hook the same game functions.
 
@@ -14,7 +16,7 @@ The playfield can go dark while DaPath works. **F5** toggles rendering during a 
 
 ## Picking a mode
 
-**Pathfind** uses your saved settings and resumes a matching partial route when it can. To start over, open **Play → Solve** and restart the search. To play the level yourself, choose **Normal**.
+Open DaPath's settings in Geode to choose a **Pathfind mode**, turn on **Collect coins** or change **Resume unfinished routes**. Turn off resume before clicking **Pathfind** to start a fresh search. These settings only apply to the blue button.
 
 - **Solve** is the usual starting point for classic levels. It predicts a route, runs it in the game and revisits the parts that failed. You can ask it to collect coins.
 - **Burst** tries short input changes in the game. If it keeps dying in the same spot, it can try a burst of clicks around that obstacle.

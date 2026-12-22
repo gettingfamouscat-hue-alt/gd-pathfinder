@@ -1,5 +1,4 @@
-// MenuLayer hook: auto-enter and the suite's resident ticker. (The mode choice for a level the
-// player picks is the play menu, hooks_playmenu.cpp.)
+// MenuLayer hook for the isolated test runner. Player launches use the Pathfind button.
 #include "mod/playlayer_helpers.hpp"
 #include "mod/gd_compat.hpp"
 #include "mod/updater.hpp"
@@ -40,7 +39,12 @@ class $modify(P1MenuLayer, MenuLayer) {
             s_ranOnce = true;
             resolveDataDir(); // must be settled BEFORE the first file access
             postmortem::install(); // leave at least one line of crash cause (after DATA_DIR)
-            loadConfig();
+            // Ignore leftover test files in the normal player profile. The test
+            // runner explicitly supplies an absolute data directory at launch.
+            if (auto root = Mod::get()->getLaunchArgument("data-root");
+                root && std::filesystem::path(*root).is_absolute()) {
+                loadConfig();
+            }
             // A key the flag clean-up removed (session.hpp kRemovedCfg) is refused by name for EVERY
             // autorun -- solve, replay, serve -- here, before any file is opened or session_start is
             // written: a stale autorun.cfg must not run as if the key had never been there. The game

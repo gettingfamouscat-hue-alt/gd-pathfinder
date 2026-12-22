@@ -1,8 +1,10 @@
 # DaPath
 
-Open a level and click **Pathfind**. After a clear, use **Play → Replay** to watch the run or **Play → Replays** to find the `.gdr2` file.
+Click **Play** to play normally. Click the blue **Pathfind** button to search for a route. Neither action opens a mode menu.
 
-**Solve** plans a route and checks it in the game. **Burst** tries short input changes around the spot where you died. Both modes can steer in platformer levels.
+After a clear, **Shift-click Pathfind** to watch the run or **Ctrl-click Pathfind** to open the folder with your `.gdr2` files.
+
+Choose **Solve** or **Burst** in DaPath's settings. Solve plans a route and checks it in the game. Burst tries short input changes around the spot where you died. Platformer levels use Burst.
 
 **Natural timing** favors earlier jumps, smoother ship flight and longer wave diagonals. Start a fresh solve to apply new settings to a level you've already cleared.
 

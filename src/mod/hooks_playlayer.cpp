@@ -214,19 +214,19 @@ class $modify(PlayLayer) {
             if (!note.empty()) geode::log::warn("{}", note);
         }
         dpsolve::g_phaseLabelsLive = false;   // until start() has reset this level's labels (phase.hpp)
-        // A session is configured here for the level the play menu's Start was pressed for, in
-        // the mode it chose. Level selection is the game's own UI as is (custom levels included).
-        // A session in progress (g_started && !g_sessionOver) (including autorun.cfg
-        // launches) is not interfered with. Leftovers of a finished session count as absent
-        // (uiConfigureSession resets everything)
+        // Only the exact level requested by Pathfind can consume its launch.
+        // A normal Play press never inherits a saved mode.
         // TEST ONLY (cfg deathtest_testonly, record_gate.hpp): flag the level for the death-data upload, so the network layer has a real one to refuse
         if (g_deathTestTestOnly) gate::deathtest::arm(level);
         const bool armed = level && g_uiArmedLevel == level;
         if (g_uiArmedLevel && !armed)
-            log::info("play menu: armed for another level, entering {} unarmed",
+            log::info("Pathfind: armed for another level, entering {} unarmed",
                       level ? level->m_levelID.value() : -1);
-        g_uiArmedLevel = nullptr;   // one entry per Start, whatever is decided below
+        g_uiArmedLevel = nullptr;
         bool want = (!g_started || g_sessionOver) && g_uiMode > 0 && armed;
+        if (g_testUiMenu)
+            writeResult(fmt::format("entry: level={} requested={} mode={}",
+                level ? level->m_levelID.value() : -1, want, g_uiMode));
         if (want && uiConfigureSession(level->m_levelID.value())) {
             if (dapath::game::active()) seekcp::g_off = true;
             reverseSyncForLevel(level);   // after the session reset: the menu's route sets what the cfg route's level entry sets
@@ -303,6 +303,12 @@ class $modify(PlayLayer) {
         t285Mark("PlayLayer::init starts");
         const bool okInit = PlayLayer::init(level, dontCreateObjects);
         t285Mark("PlayLayer::init done (the level's objects are built)");
+        if (g_testUiMenu && (g_cfg.uiShow == "play" || g_cfg.uiShow == "playinfo")) {
+            writeResult(fmt::format("entry: initialized={} bot={} active={}", okInit,
+                botDriving(), dapath::game::active()));
+            if (g_cfg.quitWhenDone)
+                Loader::get()->queueInMainThread([] { gdcompat::exitGame(); });
+        }
         return okInit;
     }
 

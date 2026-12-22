@@ -4,6 +4,12 @@ The in-game runs used Geometry Dash 2.2091 and Geode 6.1.0 on Windows x64, with 
 
 The latest wave results come from the physics model. The in-game clears below are from earlier builds. These tests cover a handful of layouts. Neither the original Open Window nor the original TON 618 has a verified clear here.
 
+## Play and Pathfind in v1.0.4
+
+The automated tests opened Stereo Madness, a local test level on the downloaded-level screen and an editor level. For each Play test, the setup put a pending Solve request on the same level to simulate an interrupted launch. All three levels initialized with the bot inactive. Clicking Pathfind on each screen started a solver session for the selected level.
+
+These checks cover level entry. They stop once the solver starts and leave the rest of the run untested.
+
 ## Wave timing in v1.0.3
 
 With **Natural timing** on, the wave can drift off center for several ticks before turning becomes the cheaper option. In both single-threaded and parallel searches, the solver applies the input before comparing the cost of equivalent wave states. It can still turn on consecutive physics ticks in tight passages.

@@ -5,7 +5,7 @@
   },
   "id": "damia.dapath",
   "name": "DaPath",
-  "version": "v1.0.3",
+  "version": "v1.0.4",
   "developers": [
     "damia",
     "gdsolver contributors"
@@ -48,10 +48,23 @@
       "min": 1,
       "max": 480
     },
-    "play-menu": {
+    "pathfind-mode": {
+      "type": "string",
+      "name": "Pathfind mode",
+      "description": "Only the blue Pathfind button starts a search. Shift-click it to watch a replay or Ctrl-click it to open the replay folder. Platformer levels use Burst.",
+      "default": "Solve",
+      "one-of": ["Solve", "Burst"]
+    },
+    "pathfind-coins": {
       "type": "bool",
-      "name": "Choose the mode on Play",
-      "description": "Show the mode menu when you press Play. With this off, hold Play to open the menu.",
+      "name": "Collect coins",
+      "description": "In Solve mode, look for a route that collects every coin.",
+      "default": false
+    },
+    "pathfind-resume": {
+      "type": "bool",
+      "name": "Resume unfinished routes",
+      "description": "Continue a matching partial route when you click Pathfind. Turn this off to start a fresh search.",
       "default": true
     },
     "solve-section-search": {
