@@ -9,9 +9,10 @@ inline constexpr int holdTicks = 18;
 
 inline int edgeCost(int mode, bool wasDown, int age) {
     if (mode == 1) {
-        // One deliberate steering change costs less than a burst of taps.
-        const int shortfall = std::max(0, 32 - age - 1);
-        return 42 + shortfall * shortfall / 2;
+        // A ship gains speed gradually. Give a hold (or a glide) time to
+        // develop into an arc before paying for a correction.
+        const int shortfall = std::max(0, 52 - age - 1);
+        return 130 + shortfall * 3;
     }
     const int target = mode == 0 ? (wasDown ? holdTicks : 16) :
                        mode == 4 ? 10 : 14;
@@ -23,8 +24,8 @@ inline int edgeCost(int mode, bool wasDown, int age) {
 // boundary (1). Leave a broad comfortable zone for gentle rises and falls.
 inline int shipCost(double off, double vy) {
     const double speed = std::abs(vy);
-    int cost = (off > .36) + 2 * (off > .58) + 5 * (off > .78) + 8 * (off > .93);
-    cost += (speed > 2.6) + 2 * (speed > 4.5) + 3 * (speed > 6.);
+    int cost = (off > .65) + 3 * (off > .82) + 6 * (off > .94) + 8 * (off > .985);
+    cost += (speed > 5.) + 2 * (speed > 6.1);
     return cost;
 }
 
@@ -33,6 +34,15 @@ struct FlightWindow {
     double offset;   // 0 centre, 1 touching a boundary
     bool tight;
 };
+
+inline int shipCost(const FlightWindow& room, double vy, bool changed, int age) {
+    if (!room.tight)
+        return shipCost(room.offset, vy) + (changed ? edgeCost(1, false, age) : 0);
+    // Unlock precise steering in a small gap, but don't reward staying on
+    // its centreline. A ship can safely use the full width of the gap.
+    const int margin = (room.offset > .85) + 3 * (room.offset > .97);
+    return margin + (changed ? 96 + 2 * std::max(0, 26 - age - 1) : 0);
+}
 
 // Measure the usable interval for the player's centre. Look a few ticks ahead
 // for a bottleneck, allowing steering before the nose reaches the obstacle.
@@ -69,11 +79,10 @@ inline int waveCost(const FlightWindow& room, bool changed, int age) {
     return margin + (room.tight ? 72 : 88) + 3 * shortfall;
 }
 
-// The parents are ranked before we know which of them must turn. When
-// equivalent wave children meet, compare their costs *after* that decision.
+// Compare equivalent children after steering. Keep both velocity extremes.
 template<class Body>
-inline bool smootherWave(const Body& candidate, const Body& kept) {
-    return candidate.mode == 4 && kept.mode == 4 && candidate.vy == kept.vy
+inline bool smootherFlight(const Body& candidate, const Body& kept) {
+    return (candidate.mode == 4 || candidate.mode == 1) && candidate.mode == kept.mode && candidate.vy == kept.vy
         && candidate.action == kept.action && candidate.tight < kept.tight;
 }
 

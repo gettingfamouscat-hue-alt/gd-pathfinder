@@ -23,6 +23,7 @@ inline std::vector<double> g_topAheadDyn;   // per 30 px bucket, on g_topAhead's
 // only ones that saturate the cap, so these two knobs set the runtime.
 inline double g_shipYq = 0.5;   // multiplier: 0.5 -> 2px bins
 inline double g_shipVq = 2.5;   // multiplier: 2.5 -> 0.4 bins
+inline bool g_naturalTiming = false;
 // cube/ball dedupe granularity. Fixed at 2.0 / 10.0 (0.5 px, 0.1 vy) until lv9
 // turned up a 7 px gap the frontier could not thread -- worth being able to
 // sharpen it there without paying for it on every level.
@@ -184,8 +185,12 @@ inline uint64_t modelKeyOf(const State& s, long long t) {    // dedupe key: exac
     // are the right ones for it. Wave (4) is left out too -- its vy only ever
     // takes +-4*dx, so the vy bins cost it nothing, and lv17 already clears.
     const bool flying = (s.mode == 1 || s.mode == 3);
-    const double ys = flying ? g_shipYq : g_cubeYq;
-    const double vs = flying ? g_shipVq : g_cubeVq;
+    // A coarse ship cell can merge a glide with a new tap for several
+    // consecutive ticks. Keep their approach speeds distinct so either
+    // route can make the next opening. The frontier cap still bounds work.
+    const bool steering = g_naturalTiming && s.mode == 1 && !s.dual;
+    const double ys = steering ? std::max(1., g_shipYq) : flying ? g_shipYq : g_cubeYq;
+    const double vs = steering ? std::max(6., g_shipVq) : flying ? g_shipVq : g_cubeVq;
     const int32_t yq = (int32_t)std::lround(s.y * ys);
     const int32_t vq = (int32_t)std::lround(s.vy * vs);
     // `flip` MUST be in the key. It was missing, so a player resting on a floor

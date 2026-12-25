@@ -8,6 +8,7 @@ namespace dapath::game {
     bool hasReplay(int level, std::uint64_t hash);
     void select(int level, std::uint64_t hash, bool replay);
     bool begin(bool burst, bool replay);
+    std::string verifiedSeed(int level, const std::string& settings, const std::string& path);
     bool playingFile();
     bool active();
     bool pending();

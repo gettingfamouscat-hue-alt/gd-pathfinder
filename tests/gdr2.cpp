@@ -1,5 +1,6 @@
 #include <dapath/gdr2.hpp>
 
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 
@@ -132,6 +133,55 @@ void extensions() {
     reject([&] { (void)decode(bytes); });
 }
 
+#ifdef DAPATH_TEST_LIBGDR
+struct TimedInput : gdr::Input<"dapath.subframe.v1"> {
+    std::uint16_t offset = 0;
+    void parseExtension(binary_reader& in) override { in >> offset; }
+    void saveExtension(binary_writer& out) const override { out << offset; }
+};
+#endif
+
+void subframes() {
+    Replay r;
+    r.inputs = {{10, 1, false, true}, {10, 1, false, false, 1},
+                {10, 1, true, true, 1}, {10, 1, true, false, 128},
+                {10, 1, false, true, 999}, {11, 1, false, false}};
+    auto bytes = encode(r);
+    require(decode(bytes) == r, "Subframe order or timing changed");
+#ifdef DAPATH_TEST_LIBGDR
+    auto plain = gdr::Replay<>::importData(bytes);
+    require(plain.isOk() && plain.unwrap().inputs.size() == r.inputs.size(), "Plain libGDR reader");
+    auto timed = gdr::Replay<void, TimedInput>::importData(bytes);
+    require(timed.isOk(), "libGDR rejected subframes");
+    auto other = timed.unwrap();
+    require(other.exportData().unwrap() == bytes, "libGDR changed subframes");
+#endif
+    r.inputs = {{0, 1, false, true, 999}, {0, 1, false, false, 1}};
+    reject([&] { (void)encode(r); });
+    r.inputs[0].subframe = 1000;
+    r.inputs[1].frame = 1;
+    reject([&] { (void)encode(r); });
+
+    r.inputs = {{0, 1, false, true}, {0, 1, false, false, 1}};
+    bytes = encode(r);
+    const std::vector<std::uint8_t> edges{1, 1, 0, 0, 1, 1};
+    require(std::equal(edges.rbegin(), edges.rend(), bytes.rbegin()), "Expected a 0.001 tick tap");
+    bytes[bytes.size() - 4] = 2; // down after release
+    reject([&] { (void)decode(bytes); });
+    bytes.resize(bytes.size() - edges.size());
+    auto corrupt = [&](std::initializer_list<std::uint8_t> payload) {
+        auto bad = bytes;
+        bad.insert(bad.end(), {1, 1, 0, 0});
+        bad.insert(bad.end(), payload);
+        reject([&] { (void)decode(bad); });
+    };
+    corrupt({2, 0xe8, 7}); // 1000
+    corrupt({2, 1, 0}); // trailing data
+    corrupt({2, 0x80, 0}); // noncanonical varint
+    corrupt({2, 0x80}); // truncated payload
+    corrupt({0});
+}
+
 void files() {
     const auto name = "dapath-test-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".gdr2";
@@ -156,6 +206,7 @@ int main() {
         referenceFixture();
         inputCases();
         extensions();
+        subframes();
         files();
         std::cout << "GDR2 tests passed\n";
         return 0;

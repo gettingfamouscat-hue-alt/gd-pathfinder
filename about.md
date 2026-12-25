@@ -6,7 +6,9 @@ After a clear, **Shift-click Pathfind** to watch the run or **Ctrl-click Pathfin
 
 Choose **Solve** or **Burst** in DaPath's settings. Solve plans a route and checks it in the game. Burst tries short input changes around the spot where you died. Platformer levels use Burst.
 
-**Natural timing** favors earlier jumps, smoother ship flight and longer wave diagonals. Start a fresh solve to apply new settings to a level you've already cleared.
+**Natural timing** favors earlier jumps, longer ship glides and wider wave diagonals. **Swift clicks** adds same-tick taps and fractional releases for difficult jumps. Play fractional replays with DaPath.
+
+**Fast search** removes the 15x limit on trials. With Resume on, Solve can recheck an existing clear for the same layout. Turn off Resume for a fresh search.
 
 Press **F2** to pause or resume, **F5** to show the playfield during a classic solve and **F9** to return to the level screen.
 

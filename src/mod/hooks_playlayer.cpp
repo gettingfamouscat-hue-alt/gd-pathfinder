@@ -518,6 +518,7 @@ class $modify(PlayLayer) {
             g_attemptFed = false;
             g_nextToggle = 0;
             g_tick = 0;
+            dapath::game::clearRelease();
             if (g_started && !g_sessionOver && dapath::game::active())
                 dapath::game::reset(this);
             g_gameFrame = 0;   // rotation does not carry across attempts

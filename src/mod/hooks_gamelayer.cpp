@@ -1962,7 +1962,7 @@ class $modify(GJBaseGameLayer) {
                                          ? (long long)g_cfg.practiceAt - 8 : -1;
             if (!lockedNow && headAt > 0 && g_tick < headAt && g_secSaveFastloops > fastLoops)
                 fastLoops = g_secSaveFastloops;
-            // Apply the 15x wall-clock ceiling after the section prefix has
+            // Apply the selected trial budget after the section prefix has
             // selected its own cap. Keep checkpoint and end-sequence timing.
             if (!lockedNow && dapath::game::pacedSolve())
                 fastLoops = std::min(fastLoops, dapath::game::solveCalls);
@@ -6953,7 +6953,9 @@ class $modify(GJBaseGameLayer) {
                 }
                 ev("INJECT_handleButton", in.step, in.down, in.p2);
                 g_injecting = true;
-                this->handleButton(in.down, 1 /*jump*/, !in.p2 /*player1*/);
+                if (in.subframe && !in.p2 && !in.down)
+                    dapath::game::deferRelease(this, in.subframe);
+                else this->handleButton(in.down, 1 /*jump*/, !in.p2 /*player1*/);
                 g_injecting = false;
                 if (in.down && !in.p2) orbtrace::g_lastPress = g_tick;
                 ++solver::g_injThisAttempt;

@@ -6,6 +6,21 @@ header changes when the inputs play. DaPath records button events without
 position corrections, so a change in the level, random state, physics settings
 or how a bot handles inputs can throw off the rest of the run.
 
+## Swift clicks
+
+A press and release can share the same tick. During a single-player trial
+DaPath can also split the player update at a release. At 240 ticks per second,
+0.001 of a tick represents about 4.17 microseconds of game time. Only the
+player update splits. Level triggers and collision checks still run on the
+usual game clock. Two-player and platformer searches use whole ticks.
+
+The file's frame rate remains 240. Files with fractional releases use the
+optional GDR2 input extension `dapath.subframe.v1`. Each input payload is a
+length-prefixed unsigned varint giving an offset from 0 to 999 thousandths
+of its tick. Ordinary replays omit the extension. A player that skips the
+extension sees both edges on the same tick and may miss the intended timing.
+Use Shift-click Pathfind to watch the replay in DaPath.
+
 ## How 10,000 CPS fits into 240 ticks
 
 At 240 TPS, a steady 10,000 clicks per second takes 41 or 42 presses per tick,

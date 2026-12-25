@@ -24,6 +24,7 @@ struct Input {
     std::uint8_t button = 1; // 1 jump, 2 left, 3 right
     bool player2 = false;
     bool down = false;
+    std::uint16_t subframe = 0; // thousandths of this physics tick
     bool operator==(const Input&) const = default;
 };
 
@@ -48,6 +49,11 @@ namespace detail {
 // memory cost. The input budget holds over 26 minutes at 10,000 presses/s.
 constexpr std::size_t maxBytes = 128u << 20;
 constexpr std::size_t maxEvents = 32u << 20;
+inline constexpr char subframeTag[] = "dapath.subframe.v1";
+
+inline bool earlier(const Input& a, const Input& b) {
+    return a.frame < b.frame || (a.frame == b.frame && a.subframe < b.subframe);
+}
 
 inline void check(bool valid, const char* error) {
     if (!valid) throw std::runtime_error(error);
@@ -137,7 +143,10 @@ struct Reader {
           "GDR2: too many events");
     detail::Writer w;
     w.data.reserve(128 + r.inputs.size() + r.deaths.size());
-    w.data.insert(w.data.end(), {'G', 'D', 'R', 2, 0}); // version 2, empty input tag
+    const bool timed = std::any_of(r.inputs.begin(), r.inputs.end(),
+                                   [](const Input& input) { return input.subframe != 0; });
+    w.data.insert(w.data.end(), {'G', 'D', 'R', 2});
+    w.string(timed ? detail::subframeTag : "");
     w.string(r.author);
     w.string(r.description);
     w.bigEndian(std::bit_cast<std::uint32_t>(r.duration));
@@ -169,16 +178,24 @@ struct Reader {
     // keeps the original order of that player's same-tick press/release edges.
     for (bool second : {false, true}) {
         previous = 0;
+        std::uint16_t lastOffset = 0;
         for (const auto& input : r.inputs) {
             if (input.player2 != second) continue;
             check(input.button >= 1 && input.button <= (r.platformer ? 3 : 1),
                   "GDR2: invalid button for mode");
-            check(input.frame >= previous, "GDR2: unsorted input frames");
+            check(input.subframe < 1000, "GDR2: invalid subframe");
+            check(input.frame > previous || (input.frame == previous && input.subframe >= lastOffset),
+                  "GDR2: unsorted inputs");
             const auto delta = input.frame - previous;
             check(delta <= (UINT64_MAX >> shift), "GDR2: frame delta overflow");
             const unsigned button = r.platformer ? (unsigned(input.button) << 1) : 0;
             w.integer((delta << shift) | button | unsigned(input.down));
+            if (timed) {
+                w.integer(input.subframe < 128 ? 1 : 2); // length of the offset varint
+                w.integer(input.subframe);
+            }
             previous = input.frame;
+            lastOffset = input.subframe;
         }
     }
     check(w.data.size() <= detail::maxBytes, "GDR2: file too large");
@@ -192,7 +209,8 @@ struct Reader {
     const auto magic = in.take(3);
     check(magic[0] == 'G' && magic[1] == 'D' && magic[2] == 'R' && in.integer() == 2,
           "GDR2: bad signature or unsupported version");
-    const bool inputExtension = !in.string().empty();
+    const auto tag = in.string();
+    const bool timed = tag == detail::subframeTag;
     Replay r;
     r.author = in.string();
     r.description = in.string();
@@ -209,7 +227,7 @@ struct Reader {
     r.levelName = in.string();
     detail::checkMetadata(r);
     auto extension = in.take(in.integer());
-    r.skippedExtensions = inputExtension || !extension.empty();
+    r.skippedExtensions = (!tag.empty() && !timed) || !extension.empty();
 
     const auto deaths = static_cast<std::size_t>(in.integer(detail::maxEvents));
     check(deaths <= in.bytes.size(), "GDR2: truncated deaths");
@@ -221,7 +239,7 @@ struct Reader {
     }
     const auto count = static_cast<std::size_t>(in.integer(detail::maxEvents));
     const auto p1 = static_cast<std::size_t>(in.integer(count));
-    check(count <= in.bytes.size(), "GDR2: truncated inputs");
+    check(count <= in.bytes.size() / (timed ? 3 : tag.empty() ? 1 : 2), "GDR2: truncated inputs");
     r.inputs.reserve(count);
     frame = 0;
     for (std::size_t i = 0; i < count; ++i) {
@@ -231,13 +249,22 @@ struct Reader {
         const auto button = static_cast<std::uint8_t>(r.platformer ? ((packed >> 1) & 3) : 1);
         check(button != 0 && delta <= UINT64_MAX - frame, "GDR2: invalid input");
         frame += delta;
-        r.inputs.push_back({frame, button, i >= p1, (packed & 1) != 0});
-        if (inputExtension) in.take(in.integer());
+        Input input{frame, button, i >= p1, (packed & 1) != 0};
+        if (!tag.empty()) {
+            detail::Reader payload{in.take(in.integer())};
+            if (timed) {
+                input.subframe = static_cast<std::uint16_t>(payload.integer(999));
+                check(payload.bytes.empty(), "GDR2: trailing subframe data");
+                if (i && i != p1)
+                    check(!detail::earlier(input, r.inputs.back()), "GDR2: unsorted subframes");
+            }
+        }
+        r.inputs.push_back(input);
     }
     check(in.bytes.empty(), "GDR2: trailing data or incorrect input count");
     if (p1 && p1 != count) {
         std::inplace_merge(r.inputs.begin(), r.inputs.begin() + static_cast<std::ptrdiff_t>(p1),
-                          r.inputs.end(), [](const Input& a, const Input& b) { return a.frame < b.frame; });
+                          r.inputs.end(), detail::earlier);
     }
     return r;
 }

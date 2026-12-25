@@ -2,7 +2,36 @@
 
 The in-game runs used Geometry Dash 2.2091 and Geode 6.1.0 on Windows x64, with 240 physics ticks per second. The test profile loaded DaPath without other mods. The solver worked from the active layout without a saved solution or a route written for that level.
 
-The latest wave results come from the physics model. The in-game clears below are from earlier builds. These tests cover a handful of layouts. Neither the original Open Window nor the original TON 618 has a verified clear here.
+These tests cover a handful of layouts. Neither the original Open Window nor the original TON 618 has a verified clear here.
+
+## Swift clicks and search time in v1.0.6
+
+Silent DeathCorridor (153966232) uses two players. On the tested layout, both players pressed at tick 137 and released at tick 327. There was no new press at the first blue orb. Starting the search from scratch reproduced this opening, then hit a later obstacle at tick 3,932. A separate run verified an existing complete replay against the same layout. It reached 100% at tick 29,028. All 1,301 P1 events and 1,333 P2 events matched the original export.
+
+In a single-player ship course, three runs pressed at tick 178 and released either immediately, at 0.001 of that tick, or halfway through it. All three cleared. The state before the press matched. At tick 184 the heights were 217.723434, 217.723450 and 217.835022 respectively. The game can round away small differences. More precise input times do not guarantee a different collision outcome.
+
+In a separate Stereo Madness benchmark, each solver used eight threads, the same level dump and inputs, and a first search cap of 125. Four alternating runs in the order new, old, old, new took 10.71, 11.73, 12.37 and 11.80 seconds. All four plans were byte-identical. The averages were 11.26 seconds for v1.0.6 and 12.05 for v1.0.5. These measurements cover planning only. Timing varies with system load.
+
+## Ship timing in v1.0.5
+
+Both versions cleared Stereo Madness from a fresh click on **Pathfind**. The exported replays contained 52 ship presses in v1.0.4 and 23 in v1.0.5. The first ship section went from 30 to 12 presses and the second from 22 to 11. Across all modes the count went from 140 to 111. Playing the 222 events from the v1.0.5 export in a new game session completed the level without a death.
+
+In the first ten seconds of ship flight, the median half-second height range went from 27.3 to 59.5 level units. These heights come from the solver trace. The inputs in that interval matched the exported replay in each run. The measurement uses 120-tick windows starting every 30 ticks.
+
+Two in-game courses tested the last glide before the exit portal. On the wide course, ship presses fell from 10 to 4. In the tighter passage they fell from 7 to 6. Both new routes cleared after dropping the final lift.
+
+In the physics model, four courses used the same entrance and exit with different amounts of clearance. The counts include only presses during ship flight. Each plan survived a separate replay. The search used Natural timing, a cap of 125 and an input grid of 10 ticks.
+
+| Gap in level units | v1.0.4 | v1.0.5 plan | After testing the last glide |
+| ---: | ---: | ---: | ---: |
+| 220 | 10 | 5 | 4 |
+| 110 | 9 | 6 | 5 |
+| 52 | 96 | 15 | 15 |
+| 38 | 152 | 13 | 13 |
+
+The last column tests removing the final lift. Both narrow courses hit the lower wall without it, so they kept the original plan. On the widest course, the median vertical distance between the highest and lowest points in half a second rose from 28.6 to 59.1 units before the exit edit. This measures how much room the ship uses as it rises and falls.
+
+The ship checks in `tests/classic.py` cover the 220, 52 and 38 unit gaps before the exit edit. The in-game solver tests proposed changes from the start and keeps the original route as a fallback.
 
 ## Play and Pathfind in v1.0.4
 

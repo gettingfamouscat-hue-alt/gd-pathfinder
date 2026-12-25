@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace dapath::wave {
+namespace dapath::flight {
 using Tape = std::vector<gdr2::Input>;
 using Buttons = std::vector<std::uint8_t>;
 
@@ -18,7 +18,7 @@ using Buttons = std::vector<std::uint8_t>;
 // in held ticks from the recorded path. Staying within one tick of balance
 // limits displacement to two vertical steps. Rejoin with the same balance and
 // direction. Only a fresh playthrough can confirm that every corner is safe.
-inline int simplify(Buttons& buttons, std::size_t begin, std::size_t end) {
+inline int simplifyWave(Buttons& buttons, std::size_t begin, std::size_t end) {
     constexpr int inf = 1000000, scale = 128;
     std::array<int, 6> cost;
     cost.fill(inf);
@@ -60,13 +60,54 @@ struct Sample {
     double y;
 };
 
+// The last lift before an exit can be a correction for a stretch the
+// ship never has to fly. Try coasting through it. Keep whole press/release
+// pairs inside a single ship segment, preserving the next mode's inputs.
+inline void tryGlides(const Tape& source, const Buttons& ship, std::vector<Tape>& trials) {
+    std::vector<std::size_t> drops;
+    std::size_t edge = 0;
+    for (std::size_t begin = 0; begin < ship.size();) {
+        if (!ship[begin]) { ++begin; continue; }
+        std::size_t end = begin + 1;
+        while (end < ship.size() && ship[end] == ship[begin]) ++end;
+        while (edge < source.size() && source[edge].frame < end) ++edge;
+        if (edge >= 2 && !source[edge - 1].down && source[edge - 2].down) {
+            const auto start = source[edge - 2].frame;
+            const auto release = source[edge - 1].frame;
+            // Measure from release so a normal half-second lift is eligible.
+            // Try at most the last arc, with up to 2/3 s of flight after it.
+            // The game verifies the entire route before export.
+            if (start > begin && release > start && release - start <= 120 && end - release <= 160)
+                drops.push_back(edge - 2);
+        }
+        begin = end;
+    }
+    if (drops.empty()) return;
+    Tape coast;
+    coast.reserve(source.size() - drops.size() * 2);
+    std::size_t from = 0;
+    for (auto i : drops) {
+        coast.insert(coast.end(), source.begin() + from, source.begin() + i);
+        from = i + 2;
+    }
+    coast.insert(coast.end(), source.begin() + from, source.end());
+    if (!coast.empty()) trials.push_back(std::move(coast));
+    if (drops.size() > 1) {
+        // A tight earlier section shouldn't force a tap at the final exit.
+        auto last = source;
+        auto it = last.begin() + drops.back();
+        last.erase(it, it + 2);
+        trials.push_back(std::move(last));
+    }
+}
+
 inline std::vector<Tape> candidates(const Tape& source, std::istream& trace, double minimumX) {
-    if (source.size() < 6 || source.size() > 250000) return {};
+    if (source.size() < 4 || source.size() > 250000) return {};
     for (const auto& e : source)
         if (e.player2 || e.button != 1) return {};
     std::string line;
     if (!std::getline(trace, line) || line.find("tick,x,y,vy,mode,") != 0) return {};
-    Buttons buttons;
+    Buttons buttons, ship;
     Sample prev{};
     bool held = false;
     std::size_t edge = 0, begin = 0, bestBegin = 0, bestEnd = 0;
@@ -75,7 +116,7 @@ inline std::vector<Tape> candidates(const Tape& source, std::istream& trace, dou
     double slope = 0, x = 0;
     auto finish = [&](std::size_t end) {
         if (end > begin) {
-            const int saved = simplify(buttons, begin, end);
+            const int saved = simplifyWave(buttons, begin, end);
             if (saved && !firstEnd) {
                 firstBegin = begin;
                 firstEnd = end;
@@ -95,11 +136,16 @@ inline std::vector<Tape> candidates(const Tape& source, std::istream& trace, dou
                 &cur.tick, &x, &cur.y, &cur.mode, &cur.dual, &cur.action, &cur.flip, &cur.frame, &cur.dead) != 9
             || cur.tick != prev.tick + 1 || cur.tick > 500000 || cur.dead || cur.dual) return {};
         const auto i = buttons.size();
+        // In the solver's ship trace, row i + 1 still carries the input
+        // from frame i - 1. Check it before consuming the edge at frame i.
+        if (cur.mode == 1 && cur.action != static_cast<int>(held)) return {};
         if (edge < source.size() && source[edge].frame == i) {
             if (source[edge].down == held) return {};
             held = source[edge++].down;
         }
         buttons.push_back(held);
+        // Keep inverted and upright segments separate.
+        ship.push_back(cur.mode == 1 && !cur.frame ? (cur.flip ? 2 : 1) : 0);
         if (i > 0) {
             // The trace records the button at row t, movement at t+1.
             const double step = (cur.y - prev.y) * (prev.action ? 1. : -1.);
@@ -118,7 +164,9 @@ inline std::vector<Tape> candidates(const Tape& source, std::istream& trace, dou
     }
     if (buttons.size() < 2 || edge != source.size() || !(x >= minimumX)) return {};
     finish(buttons.size() - 1);
-    if (!total) return {};
+    std::vector<Tape> result;
+    tryGlides(source, ship, result);
+    if (!total) return result;
     auto edits = [&](std::size_t a, std::size_t b) {
         Tape result;
         for (const auto& e : source) if (e.frame < a) result.push_back(e);
@@ -131,7 +179,6 @@ inline std::vector<Tape> candidates(const Tape& source, std::istream& trace, dou
         for (const auto& e : source) if (e.frame >= b) result.push_back(e);
         return result;
     };
-    std::vector<Tape> result;
     result.push_back(edits(0, buttons.size()));
     // A different section may need its original taps. Try the single most
     // improved block and the first affected block independently. A tight
@@ -140,4 +187,4 @@ inline std::vector<Tape> candidates(const Tape& source, std::istream& trace, dou
     if (firstBegin != bestBegin) result.push_back(edits(firstBegin, firstEnd));
     return result;
 }
-} // namespace dapath::wave
+} // namespace dapath::flight

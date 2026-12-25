@@ -8,6 +8,7 @@ int main() {
     // Comfortable arcs have room to move. Prefer leaving a wall over
     // coasting on it, even though motion at the wall can be perfectly flat.
     assert(shipCost(.28, -2) == shipCost(.03, 1));
+    assert(shipCost(.60, -4.8) == 0);
     assert(shipCost(.28, 2) < shipCost(1., 0.));
     assert(shipCost(.25, -1.5) < shipCost(.25, 6.4));
     assert(shipCost(.6, -4.) == shipCost(.6, 4.));
@@ -32,6 +33,13 @@ int main() {
     near = {&floor, &roof};
     const auto narrow = flightWindow(s, near, 6, 1.3);
     assert(narrow.tight && narrow.width == 28 && narrow.offset == 0);
+    // Steering costs more than using available height, even when there is
+    // very little room. A short correction remains legal in both cases.
+    FlightWindow side{28, .90, true};
+    assert(shipCost(narrow, 0, true, 30) > 50 * shipCost(side, 1, false, 30));
+    assert(shipCost(narrow, 1, true, 1) > shipCost(narrow, 1, true, 30));
+    assert(shipCost(open, 2, true, 32) > shipCost(open, 2, true, 90));
+    assert(shipCost(open, 2, false, 1) == 0);
     assert(waveCost(open, true, 1) > waveCost(open, true, 32));
     assert(waveCost(open, true, 32) > waveCost(narrow, true, 1));
     assert(waveCost(open, false, 2) < waveCost(open, true, 2));
@@ -45,11 +53,13 @@ int main() {
 
     struct Node { int mode, action, tight; float vy; };
     const Node keep{4, 1, 150, 5.f};
-    assert(smootherWave(Node{4, 1, 75, 5.f}, keep));
-    assert(!smootherWave(Node{4, 1, 150, 5.f}, keep));
-    assert(!smootherWave(Node{4, 0, 75, 5.f}, keep));
-    assert(!smootherWave(Node{4, 1, 75, 4.f}, keep));
-    assert(!smootherWave(Node{1, 1, 75, 5.f}, keep));
+    assert(smootherFlight(Node{4, 1, 75, 5.f}, keep));
+    assert(!smootherFlight(Node{4, 1, 150, 5.f}, keep));
+    assert(!smootherFlight(Node{4, 0, 75, 5.f}, keep));
+    assert(!smootherFlight(Node{4, 1, 75, 4.f}, keep));
+    assert(!smootherFlight(Node{1, 1, 75, 5.f}, keep));
+    assert(smootherFlight(Node{1, 0, 75, -3.f}, Node{1, 0, 120, -3.f}));
+    assert(!smootherFlight(Node{1, 0, 75, -3.f}, Node{1, 0, 120, 3.f}));
     // Switch back to roomy timing as soon as the gap ends.
     s.xAbs = 150;
     assert(!flightWindow(s, near, 6, 1.3).tight);

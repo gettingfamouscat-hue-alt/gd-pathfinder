@@ -26,11 +26,14 @@ struct Run {
     std::uint64_t best = 0, duration = 0;
     int cap = 0, limit = 0;
     bool dual = false, platform = false, requestedFullStart = false;
+    bool naturalTiming = false;
+    bool swift = true;
     float goalX = 0, goalY = 105;
     std::string reason;
 };
 Run run;
 std::string selection;
+std::string solveSettings;
 bool replaySelected = false;
 
 std::string key(int level, std::uint64_t hash) {
@@ -79,8 +82,10 @@ void publish(const gdr2::Replay& replay) {
     for (unsigned i = 2; std::filesystem::exists(filename); ++i)
         filename = directory / (stem + "-" + std::to_string(i) + ".gdr2");
     gdr2::save(filename, replay);
-    if (!selection.empty())
+    if (!selection.empty()) {
         Mod::get()->setSavedValue<std::string>(selection, filename.filename().string());
+        Mod::get()->setSavedValue<std::string>(selection + "-options", solveSettings);
+    }
     log::info("Wrote {} events to {}", replay.inputs.size(), filename.string());
     message("Saved " + filename.filename().string(), true);
 }
@@ -115,6 +120,10 @@ void detectGoal(PlayLayer* pl) {
 }
 
 void dispatch(GJBaseGameLayer* layer, const gdr2::Input& e) {
+    if (e.subframe) {
+        deferRelease(layer, e.subframe);
+        return;
+    }
     const bool old = g_injecting;
     g_injecting = true;
     layer->handleButton(e.down, static_cast<int>(e.button), !e.player2);
@@ -130,13 +139,51 @@ bool hasReplay(int level, std::uint64_t hash) {
 
 void select(int level, std::uint64_t hash, bool replay) {
     selection = key(level, hash);
+    solveSettings.clear();
     replaySelected = replay;
+}
+
+// A matching, previously verified clear is a better starting point than a
+// partial route. Always send it through the game's complete verification.
+std::string verifiedSeed(int level, const std::string& settings, const std::string& path) {
+    solveSettings = settings;
+    if (!fastSearch || selection.empty() || !Mod::get()->getSettingValue<bool>("pathfind-resume"))
+        return {};
+    try {
+        const auto file = lastFile(selection);
+        if (file.empty()) return {};
+        const auto options = Mod::get()->getSavedValue<std::string>(selection + "-options", "");
+        // Older releases did not store the options with their replay. Only
+        // reuse those clears with the original default search settings.
+        if (options.empty() ? settings != "coins=0;glitch=0;sec=1;search=0;natural=1;swift=1"
+                            : options != settings) return {};
+        auto r = gdr2::load(file);
+        if (r.gameVersion != 22091 || r.framerate != tickrate::kTicksPerSecond ||
+            r.levelId != static_cast<std::uint32_t>((std::max)(level, 0)) || r.platformer ||
+            r.skippedExtensions || !r.deaths.empty() || r.inputs.empty() || !supportedTiming(r) ||
+            r.description != "DaPath classic search" || r.botName != "DaPath" ||
+            r.inputs.size() > 250000) return {};
+        std::vector<InputCmd> seed;
+        seed.reserve(r.inputs.size());
+        for (const auto& e : r.inputs) {
+            if (e.frame > 1'728'000 || e.button != 1) return {};
+            seed.push_back({static_cast<int>(e.frame), e.down, e.player2, e.subframe});
+        }
+        if (!writeInputsFile(path, seed)) return {};
+        writeResult("dpsolve: reusing verified inputs for this layout, checking from spawn");
+        return path;
+    } catch (const std::exception& e) {
+        log::warn("DaPath starting a fresh search ({})", e.what());
+        return {};
+    }
 }
 
 bool playingFile() { return run.phase == Phase::Saved; }
 
 bool begin(bool burst, bool replay) {
     run = Run{};
+    clearRelease();
+    fastSearch = Mod::get()->getSettingValue<bool>("fast-search");
     const bool load = replay && replaySelected;
     replaySelected = false;
     if (!burst && !load) return true;
@@ -144,7 +191,7 @@ bool begin(bool burst, bool replay) {
         try {
             auto file = gdr2::load(lastFile(selection));
             if (file.framerate != tickrate::kTicksPerSecond || file.gameVersion != 22091 ||
-                file.skippedExtensions || !file.deaths.empty() || file.duration > 86400.f)
+                file.skippedExtensions || !file.deaths.empty() || file.duration > 86400.f || !supportedTiming(file))
                 throw std::runtime_error("Unsupported timing or metadata");
             run.duration = static_cast<std::uint64_t>(file.duration * file.framerate + 0.5);
             run.candidate = std::move(file);
@@ -157,6 +204,8 @@ bool begin(bool burst, bool replay) {
     } else run.phase = Phase::Search;
     run.cap = static_cast<int>(Mod::get()->getSettingValue<int64_t>("burst-rate"));
     run.limit = static_cast<int>(Mod::get()->getSettingValue<int64_t>("trial-limit"));
+    run.naturalTiming = Mod::get()->getSettingValue<bool>("natural-timing");
+    run.swift = Mod::get()->getSettingValue<bool>("swift-clicks");
     return true;
 }
 
@@ -202,10 +251,14 @@ void commands(GJBaseGameLayer* layer) {
             stop("Replay does not match this level");
             return;
         }
-        run.planner.emplace(run.platform, run.dual, run.cap, run.limit);
+        run.planner.emplace(run.platform, run.dual, run.cap, run.limit, run.swift);
         detectGoal(pl);
     }
     if (run.phase == Phase::Verify || run.phase == Phase::Saved) {
+        if (splitMissed || pendingRelease.offset) {
+            rejectReplay("Swift timing unavailable");
+            return;
+        }
         const auto& events = run.candidate.inputs;
         while (run.cursor < events.size() && events[run.cursor].frame <= tick)
             dispatch(layer, events[run.cursor++]);
@@ -220,12 +273,13 @@ void commands(GJBaseGameLayer* layer) {
     }
     auto* p = layer->m_player1;
     const auto a = run.planner->next(p->getPositionX(), p->getPositionY(),
-                                    run.goalX, run.goalY, p->m_isOnGround, p->m_isDart);
+                                    run.goalX, run.goalY, p->m_isOnGround, p->m_isDart,
+                                    run.naturalTiming && p->m_isShip);
     run.best = (std::max)(run.best, tick);
     run.clock.apply(tick, a.mask, a.cps, tickrate::kTicksPerSecondI, [&](const gdr2::Input& e) {
         run.candidate.inputs.push_back(e);
         dispatch(layer, e);
-    });
+    }, layer->m_gameState.m_isDualMode && a.swift ? 1000u : a.swift);
     if (run.planner->stalled()) run.next = Next::Retry;
 }
 
@@ -274,6 +328,11 @@ void betweenUpdates(PlayLayer* pl) {
 bool takeClear(PlayLayer* pl) {
     if (pending() || !run.planner || g_tick <= 0 || pl->m_playerDied) return true;
     if (run.phase == Phase::Saved || run.phase == Phase::Failed) return false;
+    if (splitMissed || pendingRelease.offset) {
+        if (run.phase == Phase::Verify) rejectReplay("Incomplete swift input");
+        else run.next = Next::Retry;
+        return true;
+    }
     if (!pl->m_level || pl->m_startPosObject || pl->m_isPracticeMode) {
         stop("Incomplete route");
         return true;
@@ -295,6 +354,7 @@ bool takeClear(PlayLayer* pl) {
         // tape to clear from spawn, so no remaining tape can improve on it.
         log::info("DaPath route {}/{} verified", run.choices.current(), run.choices.total());
         publish(run.candidate);
+        if (g_testUiMenu) writeResult("swift: verified Burst replay");
         run.phase = Phase::Saved;
         g_cfg.fastdt = 0.f;
     } catch (const std::exception& e) {
@@ -307,7 +367,7 @@ bool takeClear(PlayLayer* pl) {
 
 void classicClear(PlayLayer* pl, bool sequence) {
     if (!pl->m_level || g_tick <= 0 || pl->m_startPosObject || pl->m_isPracticeMode ||
-        sequence || !g_prelude.empty() || !g_humanRanges.empty()) {
+        sequence || !g_prelude.empty() || !g_humanRanges.empty() || splitMissed || pendingRelease.offset) {
         message("No standalone full-level GDR2 for this route", false);
         return;
     }

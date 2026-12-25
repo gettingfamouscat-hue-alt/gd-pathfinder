@@ -4,6 +4,7 @@
 #include "mod/repair.hpp"
 #include "dapath.hpp"
 #include "dapath/speed.hpp"
+#include "mod/swift.hpp"
 
 using namespace p1;
 
@@ -16,6 +17,7 @@ namespace dapath::game {
 // The scheduler grants work before the game layer installs a new candidate.
 // A candidate released from pause mid-frame starts with one ordinary update.
 inline int solveCalls = 1;
+inline bool fastSearch = true;
 inline bool pacedSolve() {
     return g_uiSession && g_started && !g_sessionOver && !g_serveMode && fastModeActive()
         && !g_dpShowSolution && !g_secSearching && !itermap::seeking()

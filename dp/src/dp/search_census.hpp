@@ -56,7 +56,6 @@ inline bool g_twinAudit = false;
 // press is moot and whose release is locked), the held child is kept instead: a parent is never
 // left with no child by the rule.
 inline int g_minPulse = 0;
-inline bool g_naturalTiming = false;
 inline int g_inputGrid = 0;
 // --gridgroundpress (off; design v4 S2): the grid (--inputgrid / --gridmap) does not lock the button of a GROUNDED state, nor of a cube with a landing within reach (search_dp.hpp landingNear, the air press
 // child --airpress keeps): the press on the landing tick is a GD jump too. The grid is a search restriction (fewer children), and the census (notes p9_refwatch_census) found it drops the child such a jump needs:

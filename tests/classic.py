@@ -4,6 +4,7 @@ import argparse
 import csv
 from pathlib import Path
 import re
+import statistics
 import subprocess
 import tempfile
 
@@ -125,6 +126,48 @@ def check_flight(solver):
         print(f"Wave reversals over the same distance by corridor width: {counts}")
 
 
+def check_ship(solver):
+    """Fly a ship through the same passage with three different clearances."""
+    with tempfile.TemporaryDirectory(prefix="dapath-ship-") as temp:
+        root = Path(temp)
+        for width in (220, 52, 38):
+            level = ("id,type,cx,cy,w,h,groups,uid,radius,rot\n"
+                     "13,5,180,120,34,86,0,101,0,0\n"
+                     "12,6,1800,230,34,510,0,102,0,0\n")
+            # Short tiles keep both walls in the local collision query.
+            top, bottom = 230 + width / 2, 230 - width / 2
+            for i, x in enumerate(range(560, 1510, 50)):
+                level += f"8,2,{x + 25},{(600 + top)/2},50,{600 - top},0,{103 + 2*i},0,0\n"
+                level += f"8,2,{x + 25},{(bottom - 10)/2},50,{10 + bottom},0,{104 + 2*i},0,0\n"
+            (root / "ship.csv").write_text(level, encoding="ascii")
+            plan = f"ship-{width}.txt"
+            base = [solver, "ship.csv", "--shadowstep=all", "--threads", "1"]
+            args = ["--cap", "125", "--shipyq", "0.25", "--shipvq", "1",
+                    "--natural", "--inputgrid", "10", "--out", plan]
+            proc = subprocess.run(base + args, cwd=root, text=True, capture_output=True, timeout=75)
+            if proc.returncode or "PARTIAL" in proc.stdout:
+                raise AssertionError(f"Ship could not cross width {width}: {proc.stdout[-450:]}")
+            with (root / (plan + ".trace.csv")).open(newline="") as f:
+                rows = list(csv.DictReader(f))
+            ship = [r for r in rows if r["mode"] == "1"]
+            y = [float(r["y"]) for r in ship if 600 < float(r["x"]) < 1450]
+            if len(y) < 500:
+                raise AssertionError("The solver missed the ship portal")
+            spans = [max(y[i:i+120]) - min(y[i:i+120]) for i in range(0, len(y)-119, 30)]
+            span = statistics.median(spans)
+            presses = sum(a["act"] == "0" and b["act"] == "1" and a["mode"] == "1"
+                          for a, b in zip(rows, rows[1:]))
+            if width == 220 and (presses > 8 or span < 35):
+                raise AssertionError(f"Oversteering in open space: {presses} presses, span {span}")
+            if presses > 30:
+                raise AssertionError(f"Excessive tapping at width {width}: {presses} presses")
+            replay = subprocess.run(base + ["--replay", plan], cwd=root, text=True,
+                                    capture_output=True, timeout=30, check=True)
+            if "REPLAY: SURVIVED" not in replay.stdout + replay.stderr:
+                raise AssertionError(f"Independent ship replay failed at width {width}")
+            print(f"Ship width {width}: {presses} presses, median half-second span {span:.1f}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("leveldp", type=Path)
@@ -132,3 +175,4 @@ if __name__ == "__main__":
     check_level(solver, (180, 390))
     check_level(solver, (90, 120, 240))
     check_flight(solver)
+    check_ship(solver)

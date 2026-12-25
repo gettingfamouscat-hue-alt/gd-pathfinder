@@ -5,7 +5,7 @@
   },
   "id": "damia.dapath",
   "name": "DaPath",
-  "version": "v1.0.4",
+  "version": "v1.0.6",
   "developers": [
     "damia",
     "gdsolver contributors"
@@ -21,7 +21,19 @@
     "natural-timing": {
       "type": "bool",
       "name": "Natural timing",
-      "description": "Prefer jumps with room to land, smooth ship flight and longer wave diagonals. Start a fresh solve to apply changes.",
+      "description": "Prefer jumps with room to land, longer ship glides and fewer wave turns. Start a fresh solve to apply changes.",
+      "default": true
+    },
+    "swift-clicks": {
+      "type": "bool",
+      "name": "Swift clicks",
+      "description": "Try pressing and releasing on the same tick when ordinary inputs fail. Single-player routes can split a player update at 0.001-tick precision. Use DaPath for playback of fractional inputs.",
+      "default": true
+    },
+    "fast-search": {
+      "type": "bool",
+      "name": "Fast search",
+      "description": "Run trials as fast as the frame budget allows. Turn off to limit trials to 15x. Replay speed and physics tick rate stay the same.",
       "default": true
     },
     "burst-rate": {
@@ -43,7 +55,7 @@
     "trial-speed": {
       "type": "int",
       "name": "Burst search speed",
-      "description": "Limit the number of simulation steps per frame. Testing aims for 15× speed and slows down on demanding levels.",
+      "description": "Limit the number of simulation steps per frame. Heavy levels may use fewer steps to keep the game responsive.",
       "default": 180,
       "min": 1,
       "max": 480

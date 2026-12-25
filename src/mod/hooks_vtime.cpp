@@ -33,7 +33,10 @@ class $modify(VTimeScheduler, cocos2d::CCScheduler) {
         if (dapath::game::pacedSolve() && !g_paused && !probe::g_pause
             && PlayLayer::get() && !PlayLayer::get()->m_isPaused) {
             const int rate = static_cast<int>(std::lround(1.0 / g_cfg.fastdt));
-            dapath::game::solveCalls = pacer.frame(dapath::SolvePacer::Clock::now(), rate);
+            // The game loop also enforces a per-frame CPU budget and stops
+            // immediately on death. Only remove the wall-clock throttle.
+            dapath::game::solveCalls = dapath::game::fastSearch
+                ? g_cfg.fastloops : pacer.frame(dapath::SolvePacer::Clock::now(), rate);
         } else {
             pacer.reset();
         }

@@ -790,10 +790,10 @@ struct CurrentRules {
                 if (c > most) { most = c; best = i; }
             }
         }
-        if (g_naturalTiming && v[best].mode == 4) {
+        if (g_naturalTiming && (v[best].mode == 4 || v[best].mode == 1)) {
             const double reached = score(v[best]);
             for (size_t i = 0; i < v.size(); ++i)
-                if (v[i].mode == 4 && v[i].tight < v[best].tight && score(v[i]) == reached)
+                if (v[i].mode == v[best].mode && v[i].tight < v[best].tight && score(v[i]) == reached)
                     best = i;
         }
         return v[best];
@@ -2002,9 +2002,9 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
                 sl.hi = sl.lo = (int)nxt.size() - 1;
                 finish(nxt.back());
                 if (g_hsMergeAudit) ++g_hsMergeStored;
-            } else if (g_naturalTiming && natural::smootherWave(s, nxt[(size_t)sl.hi])) {
+            } else if (g_naturalTiming && natural::smootherFlight(s, nxt[(size_t)sl.hi])) {
                 finish(nxt[(size_t)sl.hi]);
-            } else if (g_naturalTiming && sl.lo != sl.hi && natural::smootherWave(s, nxt[(size_t)sl.lo])) {
+            } else if (g_naturalTiming && sl.lo != sl.hi && natural::smootherFlight(s, nxt[(size_t)sl.lo])) {
                 finish(nxt[(size_t)sl.lo]);
             } else if (s.vy > nxt[(size_t)sl.hi].vy + 1e-9) {
                 if (gdcol::g_keyObs && sl.hi != sl.lo) noteDroppedPrev(nxt[(size_t)sl.hi], s);   // KEYOBS: the displaced rep
@@ -2516,10 +2516,11 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
         // Equal physics cells keep the first surviving representative. Order
         // the indices only, avoiding copies of entire physics snapshots.
         auto orderNatural = [&](size_t start) {
-            if (g_naturalTiming && gidx.size() > start + 1)
-                std::stable_sort(gidx.begin() + start, gidx.end(), [&](size_t a, size_t b) {
-                    return cur[a].tight < cur[b].tight;
-                });
+            if (!g_naturalTiming || gidx.size() <= start + 1) return;
+            const auto first = gidx.begin() + start;
+            auto cheaper = [&](size_t a, size_t b) { return cur[a].tight < cur[b].tight; };
+            if (!std::is_sorted(first, gidx.end(), cheaper))
+                std::stable_sort(first, gidx.end(), cheaper);
         };
         orderNatural(0);
         if (g_phaseProf) { ++g_ppGroups; g_ppParents += (long long)gidx.size(); }
@@ -2903,7 +2904,7 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
             // Route tightness rides along with the child (State c = s copies it
             // already, so this only adds this tick's own contribution). Read by
             // the goal pick below; nothing else looks at it.
-            if (!dead && g_naturalTiming) {
+            if (!dead && g_naturalTiming && kid.s.tight < 0xffff) {
                 const double half = playerHalf(kid.s.mode, kid.s.mini != 0);
                 int add = natural::clearanceCost(kid.s, near, half);
                 const bool changed = (int)s.action != input;
@@ -2911,10 +2912,7 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
                 if ((kid.s.mode == 1 || kid.s.mode == 4) && !kid.s.frame) {
                     auto room = natural::flightWindow(kid.s, near, half, K.dxF);
                     if (kid.s.mode == 4) add += natural::waveCost(room, changed, s.edgeAge);
-                    else {
-                        add += natural::shipCost(room.offset, (double)kid.s.vy);
-                        if (changed) add += room.tight ? 6 : natural::edgeCost(1, s.action != 0, s.edgeAge);
-                    }
+                    else add += natural::shipCost(room, (double)kid.s.vy, changed, s.edgeAge);
                 } else if (changed) add += natural::edgeCost(s.mode, s.action != 0, s.edgeAge);
                 if (s.mode == 0 && kid.s.mode == 0 && s.grounded != kid.s.grounded) {
                     if (kid.s.grounded) add += natural::footingCost(kid.s, near, half);
@@ -2922,7 +2920,7 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
                 }
                 kid.s.tight = (uint16_t)std::min(0xffff, (int)kid.s.tight + add);
             }
-            if (!dead && kid.s.tight < 0xffff && !(g_naturalTiming && (kid.s.mode == 0 || kid.s.mode == 4))
+            if (!dead && kid.s.tight < 0xffff && !(g_naturalTiming && (kid.s.mode == 0 || kid.s.mode == 1 || kid.s.mode == 4))
                 && tightHere(near, (double)kid.s.xAbs, (double)kid.s.y,
                              playerHalf(kid.s.mode, kid.s.mini != 0), kTightPx))
                 ++kid.s.tight;
@@ -3469,12 +3467,12 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
                         KeyRec& r = sm.recs[ri];
                         // the comparisons mirror emit() exactly, including the
                         // float->double promotion of `vy + 1e-9`
-                        if (g_naturalTiming && natural::smootherWave(kids[i].s, kids[r.hiIdx].s)) {
+                        if (g_naturalTiming && natural::smootherFlight(kids[i].s, kids[r.hiIdx].s)) {
                             if (r.hiIdx == r.loIdx) r.loIdx = i;
                             r.hiIdx = i;
                             accepted = true;
                         } else if (g_naturalTiming && r.hiIdx != r.loIdx &&
-                                   natural::smootherWave(kids[i].s, kids[r.loIdx].s)) {
+                                   natural::smootherFlight(kids[i].s, kids[r.loIdx].s)) {
                             r.loIdx = i;
                             accepted = true;
                         } else if ((double)vy > (double)r.hiVy + 1e-9) {
@@ -4172,6 +4170,30 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
                     const double stride = (double)rest.size() / (double)(take - 2);
                     for (double i = 0; (size_t)i < rest.size(); i += stride)
                         keepIdx.push_back(rest[(size_t)i]);
+                } else if (g_naturalTiming && take >= 5 && nxt[v.front()].mode == 1) {
+                    // A fixed stride over release/press pairs can repeatedly
+                    // discard the gliding child. Reserve a fifth of the slots
+                    // for the smoothest routes and sample the rest for reach.
+                    auto cheaper = [&](uint32_t a, uint32_t b) {
+                        if (nxt[a].tight != nxt[b].tight) return nxt[a].tight < nxt[b].tight;
+                        return a < b;
+                    };
+                    const size_t reserve = take / 5;
+                    auto ranked = v;
+                    std::nth_element(ranked.begin(), ranked.begin() + reserve, ranked.end(), cheaper);
+                    const auto cutoff = ranked[reserve];
+                    size_t cursor = 0;
+                    for (const auto i : v) {
+                        if (cheaper(i, cutoff)) {
+                            keepIdx.push_back(i);
+                        } else {
+                            cursor += take - reserve;
+                            if (cursor >= v.size() - reserve) {
+                                cursor -= v.size() - reserve;
+                                keepIdx.push_back(i);
+                            }
+                        }
+                    }
                 } else if (take > 0) {
                     const double stride = (double)v.size() / (double)take;
                     for (double i = 0; (size_t)i < v.size() && take > 0; i += stride)
@@ -4257,10 +4279,21 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
                 withTwins(altIdx);
                 census.coverage(nxt, keepIdx, altIdx, curDxF);
             }
-            std::vector<State> kept;
-            kept.reserve(keepIdx.size());
-            for (uint32_t i : keepIdx) kept.push_back(nxt[i]);
-            nxt.swap(kept);
+            // A single class typically keeps its original order. Strictly
+            // increasing indices let us reuse the expanded layer's storage
+            // without overwriting a state that still needs to be read.
+            const bool ordered = std::adjacent_find(keepIdx.begin(), keepIdx.end(),
+                [](uint32_t a, uint32_t b) { return a >= b; }) == keepIdx.end();
+            if (ordered) {
+                for (size_t j = 0; j < keepIdx.size(); ++j)
+                    if (keepIdx[j] != j) nxt[j] = nxt[keepIdx[j]];
+                nxt.resize(keepIdx.size());
+            } else {
+                std::vector<State> kept;
+                kept.reserve(keepIdx.size());
+                for (uint32_t i : keepIdx) kept.push_back(nxt[i]);
+                nxt.swap(kept);
+            }
             // ...and the second half of the pair: it was in the layer before
             // the cap and is not in it now.
             if (g_refWatch && g_refLostAt < 0 && refPreCap) {

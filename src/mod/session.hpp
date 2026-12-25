@@ -63,7 +63,8 @@ inline std::string resumeSettingsText() {
     return "coins=" + std::to_string(g_uiCoins ? 1 : 0)
            + ";glitch=" + std::to_string(g_uiGlitchMode) + ";sec=" + std::to_string(g_uiSecSolve ? 1 : 0)
            + ";search=" + std::to_string(g_uiSearch)
-           + ";natural=" + std::to_string(Mod::get()->getSettingValue<bool>("natural-timing"));
+           + ";natural=" + std::to_string(Mod::get()->getSettingValue<bool>("natural-timing"))
+           + ";swift=" + std::to_string(Mod::get()->getSettingValue<bool>("swift-clicks"));
 }
 inline std::string resumeKeyFor(int levelId) {
     return resumestore::keyText(levelId, resumestore::g_uiLevelHash, Mod::get()->getVersion().toVString(), resumeSettingsText());
@@ -106,7 +107,11 @@ inline bool uiConfigureSession(int levelId) {
         resumestore::g_active = resumestore::g_uiLevelHash != 0;
         if (resumestore::g_active) {
             resumestore::g_key = resumeKeyFor(levelId);
-            if (resumestore::g_uiContinue) {
+            if (!g_uiCoins && g_uiSeedPlan.empty()) {
+                g_cfg.dpSeedPlan = dapath::game::verifiedSeed(levelId, resumeSettingsText(),
+                    std::string(DATA_DIR) + "/last_clear_" + std::to_string(levelId) + ".txt");
+            }
+            if (g_cfg.dpSeedPlan.empty() && resumestore::g_uiContinue) {
                 long long deathT = -1;
                 std::string why;
                 if (resumestore::find(levelId, resumestore::g_key, deathT, why) == resumestore::Found::Usable) {

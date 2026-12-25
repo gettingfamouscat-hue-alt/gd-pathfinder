@@ -284,7 +284,8 @@ inline bool loadInputsFile(const std::string& path, std::vector<InputCmd>& out, 
         }
         if (line.rfind("input=", 0) != 0) continue;
         int t = 0, d = 0;
-        if (sscanf(line.c_str() + 6, "%d,%d", &t, &d) == 2) {
+        int offset = 0;
+        if (sscanf(line.c_str() + 6, "%d,%d,%d", &t, &d, &offset) >= 2) {
             // The level is a bitmask of the buttons held from that tick: bit 0 is player 1's jump,
             // bit 1 player 2's (a two-player level's second button), and every other bit is reserved
             // for buttons this version does not drive (platformer moves). A plan that uses one is
@@ -295,7 +296,14 @@ inline bool loadInputsFile(const std::string& path, std::vector<InputCmd>& out, 
                 out.clear();
                 return false;
             }
-            pushInputMask(blocks.empty() ? out : blocks.back().in, t, d, prevMask);
+            auto& inputs = blocks.empty() ? out : blocks.back().in;
+            if (offset && (offset < 1 || offset > 999 || d || prevMask != 1 || inputs.empty() ||
+                           inputs.back().step != t || !inputs.back().down || inputs.back().p2)) {
+                out.clear();
+                return false;
+            }
+            pushInputMask(inputs, t, d, prevMask);
+            if (offset) inputs.back().subframe = static_cast<std::uint16_t>(offset);
         }
     }
     if (!blocks.empty()) {

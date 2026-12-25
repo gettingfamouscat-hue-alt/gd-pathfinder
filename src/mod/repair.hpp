@@ -4,7 +4,8 @@
 #include "mod/human_veto.hpp"
 #include "dapath/detour.hpp"
 #include "dapath/finishes.hpp"
-#include "dapath/wave.hpp"
+#include "dapath/flight_edits.hpp"
+#include "dapath/retries.hpp"
 #include <chrono>
 #include <ctime>         // memCensus's wall clock
 #include <mutex>         // the checkpoint death handover (g_ckMx)
@@ -6723,6 +6724,28 @@ inline bool g_detourAnchor = false;
 inline dapath::FinishChoices g_finishChoices;
 inline bool g_nextFinish = false;
 inline std::unordered_set<std::string> g_comparedPlans;
+inline long long g_retryDeath = -1;
+inline long long g_lastQuickTrial = -1;
+inline bool g_allowSwift = true;
+
+inline bool tryShortInputs(long long tick) {
+    if (!g_uiSession || tick < 0 || g_plan.empty() || g_plan.size() > 50000 ||
+        g_humanPin > 0 || g_secPin > 0 || g_attemptPrelude > 0 || g_cfg.maxAttempts <= g_finishedAttempts + 6 ||
+        (tick > 720 && g_stallRuns < 2) ||
+        (g_lastQuickTrial >= 0 && tick <= g_lastQuickTrial + 240)) return false;
+    std::vector<dapath::gdr2::Input> tape;
+    tape.reserve(g_plan.size());
+    for (const auto& c : g_plan) {
+        if (c.step < 0 || c.subframe) return false;
+        tape.push_back({static_cast<std::uint64_t>(c.step), 1, c.p2, c.down});
+    }
+    auto trials = dapath::retries::nearFailure(tape, tick, g_allowSwift);
+    if (trials.empty()) return false;
+    g_lastQuickTrial = g_retryDeath = tick;
+    g_finishChoices.retry(std::move(tape), std::move(trials));
+    writeResult("dpsolve: testing held, skipped and short inputs at the failed jump");
+    return true;
+}
 
 // Compare full plans, in order of increasing input roughness. The original
 // prediction is always last. Only it can trigger new work on the repair ladder.
@@ -6731,7 +6754,7 @@ inline void takeFinishChoice() {
     g_finishChoices.take(tape);
     g_plan.clear();
     g_plan.reserve(tape.size());
-    for (const auto& e : tape) g_plan.push_back({(int)e.frame, e.down, e.player2});
+    for (const auto& e : tape) g_plan.push_back({(int)e.frame, e.down, e.player2, e.subframe});
     g_cfg.inputs = g_plan;
     writeResult("dpsolve:   [compare] testing route "
         + std::to_string(g_finishChoices.current()) + "/" + std::to_string(g_finishChoices.total())
@@ -6741,6 +6764,7 @@ inline void takeFinishChoice() {
 inline bool rankFinishes() {
     const bool fresh = g_iter == 0 && g_cfg.dpSeedPlan.empty() && g_anchorT < 0;
     if (!g_uiSession || (!g_planClaimsGoal && !fresh) || g_plan.empty() || g_humanPin > 0 || g_secPin > 0
+        || (g_iter == 0 && !g_cfg.dpSeedPlan.empty())
         || g_attemptPrelude > 0 || g_cfg.maxAttempts <= g_finishedAttempts + 2
         || std::find(g_cfg.dpArgs.begin(), g_cfg.dpArgs.end(), "--natural") == g_cfg.dpArgs.end())
         return false;
@@ -6748,20 +6772,20 @@ inline bool rankFinishes() {
     std::vector<dapath::gdr2::Input> tape;
     tape.reserve(g_plan.size());
     for (const auto& c : g_plan) {
-        if (c.step < 0) return false;
+        if (c.step < 0 || c.subframe) return false;
         tape.push_back({(std::uint64_t)c.step, 1, c.p2, c.down});
     }
     const auto finish = tape.back().frame;
     std::vector<std::vector<dapath::gdr2::Input>> variants;
     if (fresh && !g_modePortals.empty()) {
         // A level's in-game end trigger can precede the model's target. Near
-        // the end allow a wave trial even if the predictor called it partial.
+        // the end allow a flight trial even if the predictor called it partial.
         std::ifstream trace(g_planPath + ".trace.csv");
         if (trace && (g_planClaimsGoal || solver::g_levelMaxX > 0))
-            variants = dapath::wave::candidates(tape, trace, g_planClaimsGoal ? 0. : .95 * solver::g_levelMaxX);
+            variants = dapath::flight::candidates(tape, trace, g_planClaimsGoal ? 0. : .95 * solver::g_levelMaxX);
     }
     if (!g_planClaimsGoal && variants.empty()) return false;
-    if (!variants.empty()) writeResult("dpsolve:   [wave] comparing shorter input sequences from the start");
+    if (!variants.empty()) writeResult("dpsolve:   [flight] comparing shorter input sequences from the start");
     g_finishChoices.prepare(tape, finish, std::min(3, (int)(g_cfg.maxAttempts - g_finishedAttempts - 2)),
                             std::move(variants));
     if (g_finishChoices.total() <= 1) {
@@ -8509,6 +8533,8 @@ inline void start(GJBaseGameLayer* l) {
     g_detours.clear();
     g_finishChoices = {};
     g_comparedPlans.clear();
+    g_lastQuickTrial = g_retryDeath = -1;
+    g_allowSwift = g_uiSession && geode::Mod::get()->getSettingValue<bool>("swift-clicks");
     g_nextFinish = false;
     g_followDetour = g_detourAnchor = false;
     loadRotObjs(g_csv);        // ...and the 2900s, for --spentrot (see spentRotArg)
@@ -10083,7 +10109,17 @@ inline void onDeath(long long dt, float deathX) {
     if (!g_cfg.dpSolve || g_dpShowSolution || g_stop || g_sessionOver) return;
     // A session whose start is still queued (see start()) has no rounds yet.
     if (g_pendingLayer) return;
-    if (g_finishChoices.available() && !g_running.load() && !g_recordAttempt && !g_deepActive) {
+    if (g_retryDeath >= 0 && (!g_finishChoices.available() ||
+            (!coinMiss && !stallEnd && !overlongEnd && dt > g_retryDeath + 12 && !g_plan.empty()))) {
+        // The new prefix made progress. Let the regular search continue it
+        // from the game's actual state rather than undoing the successful edit.
+        g_finishChoices = {};
+        g_retryDeath = -1;
+    }
+    if (!g_running.load() && !g_recordAttempt && !g_deepActive &&
+        (g_finishChoices.available() ||
+         (!coinMiss && !stallEnd && !overlongEnd && !cpflight::g_probeFlying && !cpflight::g_controlFlying &&
+          !g_ckInstalled && tryShortInputs(dt)))) {
         // Discard speculative edits before a death can poison the original
         // plan's collision history or mark an earlier anchor as spent.
         g_nextFinish = true;
@@ -11772,7 +11808,7 @@ inline void poll() {
             !g_stop && !g_pendingLayer && g_finishChoices.available()) {
             if (auto* pl = PlayLayer::get()) {
                 takeFinishChoice();
-                g_hudPhase = "checking a different route at 15x";
+                g_hudPhase = "checking a different route";
                 g_paused = false;
                 pl->resetLevel();
                 return;
@@ -12147,7 +12183,7 @@ inline void poll() {
     // cfg cpflight: from a checkpoint of an earlier attempt whose inputs agree up to it, if one
     // does (the layer restores it when poll returns); from the head otherwise.
     const bool comparing = !hadFlight && rankFinishes();
-    if (comparing) g_hudPhase = "comparing routes at 15x";
+    if (comparing) g_hudPhase = "comparing routes";
     if (auto* pl = PlayLayer::get())
         if (comparing || !cpflight::requestStart(g_cfg.inputs)) pl->resetLevel();
     if (g_iter == 0) {

@@ -2,12 +2,13 @@
 // A plan's input edges: the struct, the reader of one `input=` line and the writer of a plan's lines. Pure standard C++ (no game types), so tools/plan_roundtrip_test.cpp
 // checks the pair without the game. Included by config.hpp (InputCmd) and plan_io.hpp (the file reader and writer).
 #include <ostream>
+#include <cstdint>
 #include <string>
 #include <vector>
 
 namespace p1 {
 
-struct InputCmd { int step; bool down; bool p2 = false; };
+struct InputCmd { int step; bool down; bool p2 = false; std::uint16_t subframe = 0; };
 
 // One `input=<tick>,<mask>` line as edges. The mask is the buttons held from that tick; `prevMask` is the one before it (0 at the start of a
 // plan), and is updated. Player 1: a line is an edge, as it always was -- unless player 2 is in the plan, where a line that changes only bit 1
@@ -54,7 +55,11 @@ inline void writeInputLines(std::ostream& f, const std::vector<InputCmd>& plan) 
     bool any2 = false;
     for (const InputCmd& c : plan) any2 = any2 || c.p2;
     if (!any2) {
-        for (const InputCmd& c : plan) f << "input=" << c.step << "," << (c.down ? 1 : 0) << "\n";
+        for (const InputCmd& c : plan) {
+            f << "input=" << c.step << "," << (c.down ? 1 : 0);
+            if (c.subframe) f << "," << c.subframe;
+            f << "\n";
+        }
         return;
     }
     // The edges of a tick are merged into one line, unless a button changes twice within the tick (a release and a press of player 2's button in one

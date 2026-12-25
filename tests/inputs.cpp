@@ -1,11 +1,90 @@
 #include "dapath/inputs.hpp"
 #include "dapath/explorer.hpp"
+#include "dapath/retries.hpp"
+#include "dapath/finishes.hpp"
 #include "mod/plan_edges.hpp"
 #include <cassert>
 #include <iostream>
+#include <sstream>
+
+static void swiftChecks() {
+    using namespace dapath;
+    gdr2::Replay r;
+    InputClock clock;
+    auto send = [&](auto input) { r.inputs.push_back(input); };
+    clock.apply(5, 0, 0, 240, send, 1000);
+    clock.apply(7, 0, 0, 240, send, 1);
+    clock.apply(9, 0, 0, 240, send, 999);
+    assert(!clock.held() && r.inputs.size() == 6);
+    assert(r.inputs[0].down && !r.inputs[1].down && !r.inputs[1].subframe);
+    assert(r.inputs[2].frame == 7 && r.inputs[3].frame == 7 && r.inputs[3].subframe == 1);
+    assert(r.inputs[5].subframe == 999 && supportedTiming(r));
+    assert(gdr2::decode(gdr2::encode(r)) == r);
+    auto invalid = r;
+    invalid.inputs[3].down = true;
+    assert(!supportedTiming(invalid));
+    invalid = r;
+    invalid.inputs[3].frame = 8;
+    assert(!supportedTiming(invalid));
+    FinishChoices choices;
+    auto original = r.inputs;
+    choices.prepare(original, 30, 3);
+    assert(choices.total() == 1);
+    choices.take(original);
+    assert(original == r.inputs);
+    const std::vector<p1::InputCmd> plan{{5,true},{5,false,false,1}};
+    std::ostringstream text;
+    p1::writeInputLines(text, plan);
+    assert(text.str() == "input=5,1\ninput=5,0,1\n");
+    r.inputs.clear();
+    addPlan(r, plan, 6, false, 2);
+    assert(r.inputs.size() == 2 && r.inputs.back().subframe == 1 && supportedTiming(r));
+}
+
+static void orbChecks() {
+    using namespace dapath;
+    using retries::Tape;
+    const Tape jump{{15,1,false,true},{40,1,false,false},{47,1,false,true},{58,1,false,false}};
+    auto trials = retries::nearFailure(jump, 60, true);
+    assert(trials.size() == 4);
+    assert(trials[0] == Tape({jump.front(), jump.back()})); // hold through the orb
+    assert(trials[1] == Tape({jump[0], jump[1]}));         // skip it
+    assert(trials[2].back().frame == 47 && !trials[2].back().subframe);
+    assert(trials[3].back().frame == 47 && trials[3].back().subframe == 1);
+    assert(retries::nearFailure(jump, 60, false).size() == 2);
+    assert(retries::nearFailure(jump, 600, true).empty());
+    FinishChoices choices;
+    Tape tape;
+    choices.retry(jump, trials);
+    for (const auto& trial : trials) {
+        choices.take(tape);
+        assert(tape == trial);
+    }
+    choices.take(tape);
+    assert(!choices.available() && tape == jump);
+    // Both players must remain held across a landing. No new edge on the ring.
+    const Tape paired{{137,1,false,true},{137,1,true,true},
+                      {224,1,false,false},{224,1,true,false},
+                      {241,1,false,true},{241,1,true,true},
+                      {327,1,false,false},{327,1,true,false}};
+    auto two = retries::nearFailure(paired, 250, true);
+    assert(two.size() == 3);
+    assert(two.front() == Tape({paired[0],paired[1],paired[6],paired[7]}));
+    for (const auto& route : two) {
+        for (const auto& e : route) assert(!e.subframe);
+        gdr2::Replay replay;
+        replay.inputs = route;
+        assert(gdr2::decode(gdr2::encode(replay)) == replay);
+    }
+    auto separate = paired;
+    ++separate[3].frame;
+    assert(retries::nearFailure(separate, 250, true).empty());
+}
 
 int main() try {
     using namespace dapath;
+    swiftChecks();
+    orbChecks();
     for (unsigned hz : {240, 360, 6000, 20000}) {
         gdr2::Replay r;
         r.framerate = hz;

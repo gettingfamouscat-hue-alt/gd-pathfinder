@@ -1,6 +1,7 @@
 // EnhancedGameObject (pad trace) and PlayerObject hooks: state dump, physics tracing.
 #include "mod/gd_raw.hpp"
 #include "mod/playlayer_helpers.hpp"
+#include "mod/swift.hpp"
 #include <Geode/modify/EndTriggerGameObject.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <Geode/modify/SpawnTriggerGameObject.hpp>
@@ -339,7 +340,24 @@ class $modify(PlayerObject) {
             return s;
         };
         if (rawUpd) updPre = updSnap();
-        PlayerObject::update(dt);
+        auto& scheduled = dapath::game::pendingRelease;
+        if (isP1 && scheduled.offset && scheduled.layer == l && g_started && !g_sessionOver) {
+            const auto offset = scheduled.offset;
+            scheduled = {};
+            const float first = dt * (static_cast<float>(offset) / 1000.f);
+            const bool split = first > 0 && first < dt && !l->m_gameState.m_isDualMode;
+            if (split) PlayerObject::update(first);
+            else dapath::game::splitMissed = true;
+            const bool injecting = g_injecting;
+            g_injecting = true;
+            l->handleButton(false, 1, true);
+            g_injecting = injecting;
+            PlayerObject::update(split ? dt - first : dt);
+            if (split && !dapath::game::loggedSplit) {
+                dapath::game::loggedSplit = true;
+                writeResult("swift: player update split at " + std::to_string(offset) + "/1000 tick");
+            }
+        } else PlayerObject::update(dt);
         if (rawUpd) {
             if (!g_ct_upd.is_open()) {
                 g_ct_upd.open(std::string(DATA_DIR) + "/ctupd.csv", std::ios::trunc);

@@ -1,7 +1,7 @@
 #include <dapath/explorer.hpp>
 #include <dapath/finishes.hpp>
 #include <dapath/inputs.hpp>
-#include <dapath/wave.hpp>
+#include <dapath/flight_edits.hpp>
 #include "../dp/src/dp/natural.hpp"
 
 #include <cstdio>
@@ -35,7 +35,7 @@ static void limits() {
 }
 
 static void waveEdits() {
-    using namespace dapath::wave;
+    using namespace dapath::flight;
     Tape source;
     std::ostringstream rows;
     rows << "tick,x,y,vy,mode,grounded,dual,y2,vy2,flip2,act,flip,frame,rotspent,rotchan,rotrev,dead,key\n";
@@ -66,6 +66,54 @@ static void waveEdits() {
     check(candidates(source, bad, 0).empty(), "ignore truncated trace");
     source.back().player2 = true;
     check(candidates(source, dual, 0).empty(), "protect second player");
+}
+
+static void shipGlides() {
+    using namespace dapath::flight;
+    const Tape source{{1,1,false,true}, {6,1,false,false},
+                      {32,1,false,true}, {64,1,false,false},
+                      {137,1,false,true}, {161,1,false,false},
+                      {178,1,false,true}, {198,1,false,false}};
+    std::ostringstream rows;
+    rows << "tick,x,y,vy,mode,grounded,dual,y2,vy2,flip2,act,flip,frame,rotspent,rotchan,rotrev,dead,key\n";
+    for (unsigned i = 0; i < 210; ++i) {
+        bool held = (i > 1 && i <= 6) || (i > 32 && i <= 64)
+            || (i > 137 && i <= 161) || (i > 178 && i <= 198);
+        rows << i + 1 << ',' << i << ",220,1," << (i >= 18 && i < 170)
+             << ",0,0,0,0,0," << held << ",0,0,0,0,0,0,0\n";
+    }
+    std::istringstream trace(rows.str());
+    auto options = candidates(source, trace, 0);
+    auto expected = source;
+    expected.erase(expected.begin() + 4, expected.begin() + 6);
+    check(options.size() == 1 && options.front() == expected, "glide only through the ship exit");
+    std::istringstream mismatched(rows.str());
+    auto late = source;
+    ++late[4].frame;
+    check(candidates(late, mismatched, 0).empty(), "reject a stale trace one tick out of sync");
+    dapath::FinishChoices choices;
+    auto test = source;
+    choices.prepare(test, 210, 3, std::move(options));
+    choices.take(test);
+    check(test == expected, "try coasting first");
+    choices.take(test);
+    check(test == source, "keep original if the glide clips a gate");
+    Buttons ship(210, 0);
+    std::fill(ship.begin() + 18, ship.begin() + 151, 1);
+    std::vector<Tape> protectedTapes;
+    tryGlides(source, ship, protectedTapes);
+    check(protectedTapes.empty(), "do not remove a press spanning the next portal");
+
+    const Tape wide{{1,1,false,true}, {6,1,false,false},
+                    {1118,1,false,true}, {1218,1,false,false}};
+    Buttons arc(1362, 1);
+    tryGlides(wide, arc, protectedTapes);
+    check(protectedTapes.size() == 1 && protectedTapes.front() == Tape(wide.begin(), wide.begin() + 2),
+          "test a full lift followed by a glide before the exit");
+    protectedTapes.clear();
+    arc.resize(1500, 1);
+    tryGlides(wide, arc, protectedTapes);
+    check(protectedTapes.empty(), "leave steering far from the exit alone");
 }
 
 static void finalists() {
@@ -137,6 +185,68 @@ static void timing() {
         if (alive) return;
     } while (e.retry());
     check(false, "multiple single tick windows");
+}
+
+static void swiftClicks() {
+    auto exercise = [](bool platformer, bool twoPlayer, int rate, bool enabled) {
+        Explorer e(platformer, twoPlayer, rate, 64, enabled);
+        bool instant = false, shortest = false, intermediate = false;
+        do {
+            Action previous{};
+            int taps = 0;
+            for (int t = 0; t < 80; ++t) {
+                auto a = e.next(float(t), 0, 500, 0, false);
+                if (a.swift) {
+                    check(enabled && e.attempts() > 6, "swift only after ordinary steering fails");
+                    check(!(previous.mask & 1) && !(a.mask & 1) && !a.cps,
+                          "swift starts and finishes released without a burst");
+                    check(a.swift <= 1000 && ++taps == 1, "single local swift");
+                    if (a.swift == 1000) instant = true;
+                    else if (a.swift == 1) shortest = true;
+                    else intermediate = true;
+                }
+                previous = a;
+            }
+        } while (e.retry());
+        check(instant == enabled, "plain same-tick swift");
+        const bool split = enabled && !platformer && !twoPlayer;
+        check(shortest == split && intermediate == split, "thousandth and intermediate release offsets");
+    };
+    exercise(false, false, 0, true);
+    exercise(false, false, 10000, true);
+    exercise(false, false, 10000, false);
+    exercise(false, true, 0, true);
+    exercise(true, false, 0, true);
+
+    // The first jump clears one obstacle, but the hold is too long for
+    // the next. Shortening it should not restore the hold a tick later.
+    Explorer edge(false, false, 0, 32);
+    for (int t = 0; t < 90; ++t) edge.next(float(t), 0, 500, 0, true);
+    check(edge.retry(), "hold for the first obstacle");
+    bool found = false;
+    do {
+        bool shortened = false;
+        for (int t = 0; t < 120; ++t) {
+            const auto a = edge.next(float(t), 0, 500, 0, true);
+            if (t == 50 && a.swift == 1) shortened = true;
+            if (shortened) check(!(a.mask & 1) && (!a.swift || t == 50), "replace the entire hold");
+        }
+        found = shortened;
+    } while (!found && edge.retry());
+    check(found, "shorten a recent press at its original tick");
+
+    Explorer reused(false, false, 0, 32);
+    do {
+        for (int t = 0; t < 79; ++t) reused.next(float(t), 0, 500, 0, true);
+        if (!reused.next(79, 0, 500, 0, true).swift) continue;
+        for (int t = 80; t < 119; ++t) reused.next(float(t), 0, 500, 0, true);
+        check(reused.retry(), "save a successful swift in the next prefix");
+        for (int t = 0; t < 79; ++t) reused.next(float(t), 0, 500, 0, true);
+        const auto a = reused.next(79, 0, 500, 0, true);
+        check((a.mask & 1) && !a.swift, "a new hold replaces a saved swift");
+        return;
+    } while (reused.retry());
+    check(false, "probe a swift at the last collision tick");
 }
 
 static void clearance() {
@@ -225,6 +335,42 @@ static void burstWindow() {
         const int end = i == 8 ? 400 : 310 - i * 15;
         for (int t = 0; t < end; ++t)
             check(!varied.next(float(t), 0, 800, 0, false).cps, "unrelated failures stay quiet");
+    }
+}
+
+static void shipSteering() {
+    Explorer open(false, false, 10000, 8);
+    auto step = [&](int t, bool ship) {
+        const auto a = open.next(float(t), 0, 800, 0, false, false, ship);
+        check(!a.cps, "ship steers without burst clicks");
+        return bool(a.mask & 1);
+    };
+    for (int t = 0; t < 340; ++t)
+        check(!step(t, t >= 270), "no clicks when coasting works");
+    check(open.retry(), "first ship obstacle");
+    for (int t = 0; t < 380; ++t)
+        check(step(t, t >= 270) == (t >= 296 && t < 338), "one broad lift");
+    check(open.retry(), "second ship obstacle");
+    for (int t = 0; t < 500; ++t)
+        check(step(t, t >= 270) == (t >= 296 && t < 354), "adjust release instead of tapping");
+
+    Explorer tight(false, false, 10000, 16);
+    bool singleTick = false;
+    for (int attempt = 1; attempt < 15; ++attempt) {
+        int held = 0;
+        for (int t = 0; t < 80; ++t) {
+            auto a = tight.next(float(t), 0, 800, 0, false, false, t >= 60);
+            check(!a.cps, "try ship movement before counter presses");
+            if (a.mask & 1) ++held;
+            if (t == 79 && held == 1 && a.mask == 1) singleTick = true;
+        }
+        check(tight.retry(), "retry ship obstacle");
+    }
+    check(singleTick, "keep single-tick ship corrections");
+    for (int t = 0; t < 100; ++t) {
+        const bool ship = t >= 60 && t < 77;
+        auto a = tight.next(float(t), 0, 800, 0, false, false, ship);
+        check(a.cps == (ship ? 10000 : 0), "counter gate stops at ship exit");
     }
 }
 
@@ -347,12 +493,15 @@ static void shortcut(bool platformer) {
 int main() {
     limits();
     waveEdits();
+    shipGlides();
     finalists();
     timing();
+    swiftClicks();
     clearance();
     openJump();
     burst();
     burstWindow();
+    shipSteering();
     waveSteering();
     players();
     platform();

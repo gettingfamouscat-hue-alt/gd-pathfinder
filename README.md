@@ -26,13 +26,15 @@ For a tight classic level, leave **Section search** on and **Avoid glitches** of
 
 ## Timing
 
-**Natural timing** is on by default. The cube aims for jumps with room to land. The ship favors gentle arcs away from the floor and ceiling. The wave holds longer diagonals when there's space and can still turn on consecutive ticks in a narrow gap.
+**Natural timing** is on by default. The cube aims for jumps with room to land. The ship lets a rise or glide develop before tapping again. The wave holds longer diagonals when there's space. Both flight modes can still make single-tick corrections in a narrow gap.
 
-On a fresh single-player solve, DaPath can try combining short wave taps. It keeps the original inputs handy in case the edited route clips a corner. The solver compares a limited number of alternatives, so a clear can still contain unnecessary inputs.
+On a fresh single-player solve, DaPath can try coasting through a ship exit or combining short wave taps. It tests these changes in the game and keeps the original inputs in case the edited route clips a corner. The solver compares a limited number of alternatives, so a clear can still contain unnecessary inputs.
 
-Testing aims for 15× speed. The winning classic replay runs at 1×. Search time depends on the level and your PC. The physics rate stays at 240 ticks per game second.
+**Fast search** lets trials run as fast as the per-frame time budget allows. Turn it off for the 15× limit. With Fast search and Resume enabled, Solve checks a previous clear for the same layout and settings before working on a shorter partial route. Turn off Resume for a fresh search. Replays still play at 1×.
 
-Burst defaults to 1,500 attempts and a maximum of 10,000 presses per second. Set **Maximum burst CPS** to zero to disable extra presses. Several presses on the same tick can count toward a click counter, but the icon only moves once per tick. See [replay timing](docs/format.md) for details.
+On a failed jump, Solve can try keeping the button held across the landing or skipping a press near an orb. **Swift clicks** lets Solve and Burst try a press and release in the same tick. A single player can also release partway through an update, as early as 0.001 of a physics tick. Use DaPath to play these files. Other bots may treat both edges as simultaneous.
+
+Burst defaults to 1,500 attempts and a maximum of 10,000 presses per second. Set **Maximum burst CPS** to zero to disable counter bursts. Counter presses can share a tick without advancing the icon between them. See [replay timing](docs/format.md) for details.
 
 ## Replay files
 

@@ -93,9 +93,10 @@ public:
     }
 
     void prepare(Tape& original, std::uint64_t finish, std::size_t trialsLeft,
-                 std::vector<Tape> waveTrials = {}) {
+                 std::vector<Tape> flightTrials = {}) {
         pending_.clear();
-        if (trialsLeft && !original.empty()) {
+        if (trialsLeft && !original.empty() && std::none_of(original.begin(), original.end(),
+                [](const auto& e) { return e.subframe != 0; })) {
             const auto baseline = roughness(original);
             auto consider = [&](Tape tape) {
                 const auto score = roughness(tape);
@@ -103,8 +104,8 @@ public:
                     [&](auto const& prior) { return prior.tape == tape; })) return;
                 pending_.push_back({std::move(tape), score});
             };
-            for (auto& tape : waveTrials) consider(std::move(tape));
-            if (waveTrials.empty()) {
+            for (auto& tape : flightTrials) consider(std::move(tape));
+            if (flightTrials.empty()) {
                 for (auto kind : {Edit::Join, Edit::Lengthen, Edit::Drop}) {
                     // Large tapes get one streaming attempt to remove burst spam.
                     if (original.size() > maxDraft && kind != Edit::Join) break;
@@ -119,6 +120,16 @@ public:
         }
         pending_.push_back({std::move(original), 0});
         std::reverse(pending_.begin(), pending_.end());
+        total_ = pending_.size();
+    }
+
+    // A failed route needs alternatives even if the tap costs more than a
+    // hold. Keep the original last so normal repairs see its own death.
+    void retry(Tape original, std::vector<Tape> trials) {
+        pending_.clear();
+        pending_.push_back({std::move(original), 0});
+        for (auto it = trials.rbegin(); it != trials.rend(); ++it)
+            pending_.push_back({std::move(*it), 0});
         total_ = pending_.size();
     }
 
