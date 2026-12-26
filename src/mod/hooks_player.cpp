@@ -2,6 +2,7 @@
 #include "mod/gd_raw.hpp"
 #include "mod/playlayer_helpers.hpp"
 #include "mod/swift.hpp"
+#include "dapath.hpp"
 #include <Geode/modify/EndTriggerGameObject.hpp>
 #include <Geode/modify/EffectGameObject.hpp>
 #include <Geode/modify/SpawnTriggerGameObject.hpp>
@@ -299,7 +300,12 @@ static void postColRow(PlayerObject* p, GJBaseGameLayer* l, float dt, bool betwe
     f.flush();
 }
 class $modify(PlayerObject) {
-    GDSOLVER_HOOK_GUARD()
+    static void onModify(auto& self) {
+        ::gdsolver::exeguard::onModify(self);
+        // CBF consumes its queue once per native player update. The two
+        // pieces of a swift tap must both run inside that update.
+        (void)self.setHookPriority("PlayerObject::update", geode::Priority::Late);
+    }
     // Death visual effects are not created during fast mode (cfg `deathfx=1` restores the old
     // behaviour). The reason is recorded at the declaration of g_deathFx
     void playDeathEffect() {
@@ -341,10 +347,11 @@ class $modify(PlayerObject) {
         };
         if (rawUpd) updPre = updSnap();
         auto& scheduled = dapath::game::pendingRelease;
-        if (isP1 && scheduled.offset && scheduled.layer == l && g_started && !g_sessionOver) {
+        const int localOffset = dapath::game::commandStep.releaseOffset(scheduled.offset);
+        if (isP1 && scheduled.offset && scheduled.layer == l && g_started && !g_sessionOver && localOffset >= 0) {
             const auto offset = scheduled.offset;
             scheduled = {};
-            const float first = dt * (static_cast<float>(offset) / 1000.f);
+            const float first = dt * (static_cast<float>(localOffset) / 1000.f);
             const bool split = first > 0 && first < dt && !l->m_gameState.m_isDualMode;
             if (split) PlayerObject::update(first);
             else dapath::game::splitMissed = true;

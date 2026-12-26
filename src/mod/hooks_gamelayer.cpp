@@ -2056,15 +2056,14 @@ class $modify(GJBaseGameLayer) {
             // boundaries lands somewhere else. During a seek the frames are heavy by
             // construction -- hundreds of batches each -- so the real dt inflates, and passing
             // that through moved exactly the thing the note forbids moving. Measured on lv22: a
-            // rewind replayed the plan into a death it does not have at 1x. 1/60 is the value
-            // the solve's own verification replays use (cfg fastdt), where the plan reproduces
-            // exactly, and it also makes the seek's speed independent of slow motion for free.
+            // rewind replayed the plan into a death it does not have at 1x. Use the
+            // verification interval unless physics is tied to the live clock.
             // A takeover session's approach to its point (mod/takeover.hpp) rides the same loop on
             // the same terms: more calls, dt pinned. 0 outside one.
             const int approach =
                 takeover::approachLoops(g_tick, m_player1 ? m_player1->getPositionX() : 0.f);
             const bool seekNow = g_started && !g_sessionOver && (itermap::seeking() || approach > 0);
-            float stepDt = seekNow ? (1.f / 60.f) : dt;
+            float stepDt = seekNow && !tickrate::profile.live() ? tickrate::profile.trialDelta() : dt;
             // cfg replaystep (replaystep.hpp): the scheduler pass decided how many fixed steps this frame runs.
             const bool fixedStep = replaystep::active() && replaystep::g_calls >= 0 && !seekNow;
             const int fixedCalls = fixedStep ? replaystep::g_calls : 0;
@@ -2091,7 +2090,7 @@ class $modify(GJBaseGameLayer) {
             // always revert once the lock releases (leave no latch)
             // lockedNow / nowLock / g_endzoneLockStart are maintained once above the
             // branch, shared with the fast loop's end-sequence pacing.
-            bool locked = lockedNow && g_endzoneBurnOn
+            bool locked = lockedNow && g_endzoneBurnOn && !(g_uiSession && tickrate::profile.live())
                 && std::chrono::duration<double>(nowLock - g_endzoneLockStart).count()
                    >= ENDZONE_BURN_AFTER_SEC;
             if (!locked && g_endzoneBurn && (!m_player1 || !m_player1->m_isLocked)) {
@@ -2112,6 +2111,7 @@ class $modify(GJBaseGameLayer) {
                 g_endzoneBurn = true;
             }
             if (fixedStep) loops = fixedCalls;   // 0 when this frame has gathered less than one step
+            if (g_uiSession && tickrate::profile.live()) loops = std::min(loops, 1);
             const bool seekCounts = itermap::seeking();
             if (seekCounts) ++itermap::g_seekFrames;
             // cfg seekblind: screen off up to the last checkpoint slot at or before the target.
@@ -6879,6 +6879,23 @@ class $modify(GJBaseGameLayer) {
 
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
         ++g_pcCalls;   // sole direct indicator that physics runs (goes to the heartbeat)
+        if (static_cast<GJBaseGameLayer*>(PlayLayer::get()) == this &&
+            !dapath::game::commandStep.start(isHalfTick)) {
+            // The first half already fed this tick and advanced the replay.
+            // GD still needs its second native command and movement pass.
+            auto& release = dapath::game::pendingRelease;
+            if (release.layer == this && release.offset == 500 && g_started && !g_sessionOver) {
+                // The midpoint is a native input boundary, no player split needed.
+                release = {};
+                const bool injecting = g_injecting;
+                g_injecting = true;
+                this->handleButton(false, 1, true);
+                g_injecting = injecting;
+            }
+            ev("processCommands", dt, isHalfTick, isLastTick);
+            GJBaseGameLayer::processCommands(dt, isHalfTick, isLastTick);
+            return;
+        }
         // cfg leaveat: the leave-the-level key pressed by the harness at a tick -- the session ends and GD's own leave starts, as F9 does (session_hotkeys.hpp)
         if (g_cfg.leaveAt >= 0 && g_started && !g_sessionOver && g_tick >= g_cfg.leaveAt && static_cast<GJBaseGameLayer*>(PlayLayer::get()) == this) {
             g_cfg.leaveAt = -1;

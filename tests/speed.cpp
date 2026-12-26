@@ -17,14 +17,14 @@ static void check(bool ok, const char* label) {
 int main() {
     using Clock = SolvePacer::Clock;
     const Clock::time_point start{};
-    for (int rate : {60, 240}) {
+    for (int rate : {60, 144, 165, 240, 360, 720, 1000}) {
         for (int hz : {20, 30, 60, 144, 165, 240, 360, 1000}) {
             SolvePacer p;
             check(p.frame(start, rate) == 1, "first update");
             int calls = 0;
             for (int i = 1; i <= hz; ++i)
                 calls += p.frame(start + (Clock::duration(1s) * i) / hz, rate);
-            check(calls * (240 / rate) == 3600, "one second at 15x");
+            check(calls == 15 * rate, "one second at 15x");
         }
     }
     SolvePacer p;

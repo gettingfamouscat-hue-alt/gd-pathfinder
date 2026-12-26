@@ -130,8 +130,6 @@ inline void migrateSavedChoices() {
         const int s = std::clamp(mod->getSavedValue<int>("play-search", UI_SEARCH_DP), 0, UI_SEARCH_COUNT - 1);
         if (s != UI_SEARCH_DP && savedSearch() == UI_SEARCH_DP) mod->setSettingValue<std::string>("solve-search", uiSearchName(s));
     }
-    if (mod->hasSavedValue("play-replaystep") && mod->getSavedValue<bool>("play-replaystep", false) && !savedReplayStep())
-        mod->setSettingValue<bool>("replay-fixed-step", true);
     mod->setSavedValue<bool>("choices-in-settings", true);
 }
 
@@ -222,6 +220,7 @@ void pathfind(Layer* layer, CCObject* sender, bool main) {
             coins = !coins;
         }
     }
+    tickrate::refresh();  // The resume key includes the current timing profile.
     arm(level, facts, mode, coins);
     if (resumestore::g_uiLevelHash && Mod::get()->getSettingValue<bool>("pathfind-resume")) {
         long long tick = -1;

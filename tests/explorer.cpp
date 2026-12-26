@@ -338,6 +338,49 @@ static void burstWindow() {
     }
 }
 
+static void rateOverrides() {
+    for (unsigned hz : {120u, 240u, 360u, 480u, 20000u}) {
+        const auto ticks = [hz](unsigned n) { return (n * hz + 120) / 240; };
+        Explorer e(false, false, 240, 10, true, hz);
+        for (int attempt = 1; attempt <= 8; ++attempt) {
+            for (unsigned t = 0; t < hz; ++t) {
+                const auto a = e.next(float(t), 0, 800, 0, false);
+                if (attempt == 2) {
+                    const unsigned start = hz - ticks(40);
+                    check(bool(a.mask) == (t >= start && t < start + ticks(22)), "scaled jump window");
+                }
+                if (attempt == 7) {
+                    check(a.cps == (t >= hz - ticks(24) ? 240 : 0), "scaled burst window");
+                    if (hz > 240) check(!a.mask, "input clock controls sub-TPS bursts");
+                }
+                if (attempt == 8) check(bool(a.mask) == (t + 1 == hz), "single real tick adjustment");
+            }
+            check(e.retry(), "retry at custom TPS");
+        }
+
+        Explorer wave(false, false, 0, 8, false, hz);
+        for (int attempt = 1; attempt <= 7; ++attempt) {
+            for (unsigned t = 0; t < hz; ++t) {
+                const auto a = wave.next(float(t), 0, 800, 0, false, true);
+                const unsigned start = hz - ticks(24);
+                if (attempt == 2) check(bool(a.mask) == (t >= start), "scaled wave lift");
+                if (attempt == 7) check(bool(a.mask) == (t >= start && (t - start) % 2 == 0),
+                                        "wave can still reverse every physics tick");
+            }
+            check(wave.retry(), "retry wave at custom TPS");
+        }
+
+        Explorer ship(false, false, 0, 3, false, hz);
+        for (unsigned t = 0; t < hz; ++t) ship.next(float(t), 0, 800, 0, false, false, true);
+        check(ship.retry(), "retry ship at custom TPS");
+        for (unsigned t = 0; t < hz; ++t) {
+            const auto a = ship.next(float(t), 0, 800, 0, false, false, true);
+            const unsigned start = hz - ticks(44);
+            check(bool(a.mask) == (t >= start && t < start + ticks(42)), "scaled ship lift");
+        }
+    }
+}
+
 static void shipSteering() {
     Explorer open(false, false, 10000, 8);
     auto step = [&](int t, bool ship) {
@@ -501,6 +544,7 @@ int main() {
     openJump();
     burst();
     burstWindow();
+    rateOverrides();
     shipSteering();
     waveSteering();
     players();

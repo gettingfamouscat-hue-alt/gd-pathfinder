@@ -8855,8 +8855,8 @@ inline void start(GJBaseGameLayer* l) {
         writeResult("dpdefaults: " + dpbridge::defaultsProfile());
     }
     {   // The game's own tick rate (tickrate_read.hpp), read before the first call of this level builds its arguments; 240 says nothing else. The manifest reads the line.
-        const std::string note = tickrate::refresh();
-        if (secsolve::g_dt == 1.0 / tickrate::kDefaultTicksPerSecond) secsolve::g_dt = 1.0 / tickrate::kTicksPerSecond;   // the section search steps the game one tick at a time
+        const std::string& note = tickrate::g_note;
+        if (g_uiSession || secsolve::g_dt == 1.0 / tickrate::kDefaultTicksPerSecond) secsolve::g_dt = 1.0 / tickrate::kTicksPerSecond;
         writeResult("tickrate: " + std::to_string(tickrate::kTicksPerSecondI) + " steps a second");
         if (!note.empty()) { writeResult(note); geode::log::warn("{}", note); }
     }

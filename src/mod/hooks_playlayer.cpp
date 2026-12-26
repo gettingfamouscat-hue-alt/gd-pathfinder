@@ -302,6 +302,13 @@ class $modify(PlayLayer) {
         }
         t285Mark("PlayLayer::init starts");
         const bool okInit = PlayLayer::init(level, dontCreateObjects);
+        if (okInit && g_started && !g_sessionOver) {
+            const auto& t = tickrate::profile;
+            const auto timing = fmt::format("timing: fps={:.3f} tps={} cbf={} cbf-steps={} cbs={} cos={} live={} trial-dt={:.8f} fixed-replay={}",
+                t.fps, t.tps, t.cbf, t.cbfSteps, m_clickBetweenSteps, m_clickOnSteps, t.live(), g_cfg.fastdt, g_replayStep);
+            writeResult(timing);
+            log::info("{}", timing);
+        }
         t285Mark("PlayLayer::init done (the level's objects are built)");
         if (g_testUiMenu && (g_cfg.uiShow == "play" || g_cfg.uiShow == "playinfo")) {
             writeResult(fmt::format("entry: initialized={} bot={} active={}", okInit,
@@ -518,6 +525,7 @@ class $modify(PlayLayer) {
             g_attemptFed = false;
             g_nextToggle = 0;
             g_tick = 0;
+            dapath::game::commandStep = {};
             dapath::game::clearRelease();
             if (g_started && !g_sessionOver && dapath::game::active())
                 dapath::game::reset(this);
@@ -618,8 +626,10 @@ class $modify(PlayLayer) {
                     + std::to_string(solver::g_coins.size()) + " coins");
             }
         }
-        if (g_cfg.cbs >= 0) m_clickBetweenSteps = (g_cfg.cbs == 1);
-        if (g_cfg.cos >= 0) m_clickOnSteps = (g_cfg.cos == 1);
+        if (!g_uiSession && g_started && !g_sessionOver) {
+            if (g_cfg.cbs >= 0) m_clickBetweenSteps = (g_cfg.cbs == 1);
+            if (g_cfg.cos >= 0) m_clickOnSteps = (g_cfg.cos == 1);
+        }
         ev("resetLevel", m_clickBetweenSteps, ckptRestore);
         // Leftover completion flags on retry are invisible from outside, so record before/after
         if (g_sessionOver || g_retryDone) {

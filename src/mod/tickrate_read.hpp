@@ -9,11 +9,10 @@
 //   - GJBaseGameLayer::getModifiedDelta (base+0x340630): the frame delta is rounded to whole steps of timewarp / 240, the 1/240 a `mulsd xmm7, [rip+disp]` reads (base+0x340671, the literal at
 //     base+0x835040, also read by loadUpToPosition and getSavedPosition).
 // A mod that changes the tick rate rewrites one of those literals, or repoints the displacement of one of the two instructions. This reads the displacements and then the doubles they lead to, so both are
-// seen. It does not see a function replaced outright (a jump at the head of getModifiedDelta) -- that is said as "not read" -- nor one that changes the rate by another route.
-//
-// Where it cannot read (another executable, an instruction that is not the one expected, another platform) the rate is 240 and the note says it could not be read.
+// seen. A hook on getModifiedDelta makes its quantum unreliable. The separate step count in update can still be read.
 
 #include "mod/tickrate.hpp"
+#include "dapath/timing.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -25,12 +24,14 @@
 
 namespace tickrate {
 
+inline dapath::timing::Profile profile;
+
 struct Reading {
     bool read = false;        // the two literals were found and are whole steps a second
     int tps = kDefaultTicksPerSecond;
     double stepsPerFrameBase = 4.0;     // the double update multiplies by (240 / 60)
     double frameHz = 60.0;              // the double update multiplies the frame delta by
-    double quantum = 1.0 / 240.0;       // the double getModifiedDelta rounds to
+    double quantum = 0.;                // zero when a hook owns getModifiedDelta
     bool consistent = true;             // the two agree
     bool fourShared = false;            // the 4.0 was read at the address every reader of that literal shares
     std::string why;                    // not read: why
@@ -55,7 +56,14 @@ inline uintptr_t findRipTarget(const unsigned char* fn, const Site& s) {
     return 0;
 }
 
-inline double readDouble(uintptr_t a) { double d; std::memcpy(&d, (const void*)a, 8); return d; }
+inline double readDouble(uintptr_t a) {
+#ifdef GEODE_IS_WINDOWS
+    double d = 0.;
+    if (a && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(a), &d, sizeof d, nullptr))
+        return d;
+#endif
+    return 0.;
+}
 
 // The reading of a game whose image starts at `base` (22091 offsets). The functions' bytes are read where they stand.
 inline Reading readGameAt(const unsigned char* base) {
@@ -69,15 +77,13 @@ inline Reading readGameAt(const unsigned char* base) {
     const unsigned char* gmd = base + kModifiedDelta;
     const unsigned char* upd = base + kUpdate;
     // A function replaced by a jump at its head: what follows is not what runs.
-    if (gmd[0] == 0xe9 || gmd[0] == 0xeb || (gmd[0] == 0xff && gmd[1] == 0x25) || (gmd[0] == 0x48 && gmd[1] == 0xb8)) {
-        r.why = "getModifiedDelta starts with a jump (another mod replaced it)";
-        return r;
-    }
-    const uintptr_t aQ = findRipTarget(gmd, {kMulsdXmm7, sizeof kMulsdXmm7, nullptr, 0, 0x20, 0x70});
+    const bool hooked = gmd[0] == 0xe9 || gmd[0] == 0xeb || (gmd[0] == 0xff && gmd[1] == 0x25)
+        || (gmd[0] == 0x48 && gmd[1] == 0xb8);
+    const uintptr_t aQ = hooked ? 0 : findRipTarget(gmd, {kMulsdXmm7, sizeof kMulsdXmm7, nullptr, 0, 0x20, 0x70});
     const uintptr_t a4 = findRipTarget(upd, {kDivMulXmm1, sizeof kDivMulXmm1, nullptr, 0, 0x180, 0x300});
     const uintptr_t a60 = findRipTarget(upd, {kMovsdXmm6, sizeof kMovsdXmm6, kMulsdXmm15Xmm6, sizeof kMulsdXmm15Xmm6, 0x100, 0x200});
-    if (!aQ || !a4 || !a60) {
-        r.why = std::string("the instructions it reads are not where 22091 has them (") + (aQ ? "" : "getModifiedDelta ") + (a4 ? "" : "update's sub-step count ") + (a60 ? "" : "update's frame rate") + ")";
+    if (!a4 || !a60) {
+        r.why = "could not read the physics step count from update";
         return r;
     }
     r.quantum = readDouble(aQ);
@@ -93,7 +99,7 @@ inline Reading readGameAt(const unsigned char* base) {
     }
     r.read = true;
     r.tps = (int)w;
-    r.consistent = std::fabs(fromDelta - w) < 1e-6 * w;
+    r.consistent = !(fromDelta > 0.) || std::fabs(fromDelta - w) < 1e-6 * w;
 #else
     (void)base;   // no reader for this build: the rate stays 240 and nothing is said (r.why is empty)
 #endif
@@ -122,11 +128,38 @@ inline std::string describe(const Reading& r) {
     return s;
 }
 
-// Reads the running game once per call and sets the rate and the note; returns the note ("" at a verified 240). Cheap: three short scans of code.
+// Snapshot at level entry. Keep the same time base through planning, verification and export.
 inline std::string refresh() {
+    using namespace dapath::timing;
+    auto* gm = GameManager::sharedState();
+    auto* mod = geode::Mod::get();
+    const int fpsHint = static_cast<int>(mod->getSettingValue<int64_t>("timing-fps"));
+    const int tpsHint = static_cast<int>(mod->getSettingValue<int64_t>("timing-tps"));
+    profile = {};
+    profile.fps = frameRate(cocos2d::CCDirector::sharedDirector()->getAnimationInterval(),
+        gm->getGameVariable("0116") ? gm->m_customFPSTarget : 0., fpsHint);
+    profile.cbs = gm->getGameVariable("0177");
+    profile.cos = gm->getGameVariable("0176");
+    if (auto* cbf = geode::Loader::get()->getLoadedMod("syzzi.click_between_frames")) {
+        const auto enabled = [cbf](const char* key) {
+            return cbf->hasSetting(key) && cbf->getSettingValue<bool>(key);
+        };
+        profile.cbf = !enabled("soft-toggle");
+        profile.cbfSteps = profile.cbf && enabled("click-on-steps");
+        if (profile.cbf) profile.cbs = profile.cos = false;
+        if (enabled("physics-bypass")) {
+            const bool legacy = cbf->hasSetting("bypass-mode") &&
+                                cbf->getSettingValue<std::string>("bypass-mode") == "2.1";
+            profile.physics = legacy ? Physics::Cbf21 : Physics::Cbf22;
+        }
+    }
     const Reading r = readGameAt(reinterpret_cast<const unsigned char*>(geode::base::get()));
-    set(r.read ? r.tps : kDefaultTicksPerSecond);
-    g_note = describe(r);
+    profile.tps = physicsRate(profile.fps, profile.physics, r.tps, tpsHint);
+    set(profile.tps);
+    if (profile.live() || validRate(tpsHint)) {
+        g_note = std::string(profile.live() ? "CBF live physics, nominal " : "Bypass TPS setting, ") +
+                 std::to_string(profile.tps) + " TPS. Search estimates may vary.";
+    } else g_note = describe(r);
     g_verified = g_note.empty();
     return g_note;
 }

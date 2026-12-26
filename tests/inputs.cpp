@@ -3,9 +3,32 @@
 #include "dapath/retries.hpp"
 #include "dapath/finishes.hpp"
 #include "mod/plan_edges.hpp"
+#include "dapath.hpp"
 #include <cassert>
 #include <iostream>
 #include <sstream>
+
+static void substepChecks() {
+    dapath::game::CommandStep step;
+    int ticks = 0;
+    for (bool half : {false, true, true, true, true, false})
+        ticks += step.start(half);
+    assert(ticks == 4);
+    for (int offset = 1; offset < 1000; ++offset) {
+        assert(step.start(true));
+        const int first = step.releaseOffset(offset);
+        assert(!step.start(true));
+        if (offset < 500) assert(first == offset * 2);
+        else {
+            assert(first < 0);
+            assert(step.releaseOffset(offset) == (offset - 500) * 2);
+        }
+        assert(step.start(false));
+        assert(step.releaseOffset(offset) == offset);
+    }
+    assert(step.start(true));
+    assert(step.start(false)); // A whole tick always starts a new frame.
+}
 
 static void swiftChecks() {
     using namespace dapath;
@@ -83,6 +106,7 @@ static void orbChecks() {
 
 int main() try {
     using namespace dapath;
+    substepChecks();
     swiftChecks();
     orbChecks();
     for (unsigned hz : {240, 360, 6000, 20000}) {

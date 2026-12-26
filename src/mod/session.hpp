@@ -1,6 +1,7 @@
 #pragma once
 // Session lifecycle: configuration from the UI, live commands, loadConfig, endSession.
 #include "mod/gd_compat.hpp"
+#include "mod/tickrate_read.hpp"
 #include "mod/dp_bridge.hpp"
 #include "mod/plan_io.hpp"
 #include "mod/updater.hpp"
@@ -46,7 +47,7 @@ inline void uiSessionBase(int levelId) {
     g_cfg.levelId = levelId;
     g_cfg.quitWhenDone = g_testUiMenu; // only the explicit autorun test harness exits
     g_cfg.noTrace = true;
-    g_cfg.cbs = 0; g_cfg.cos = 1;
+    g_replayStep = 0;
     g_cfg.blockInput = true;    // the mod drives; the keyboard does not
     g_cfg.delaySec = 0.f;
 }
@@ -64,7 +65,8 @@ inline std::string resumeSettingsText() {
            + ";glitch=" + std::to_string(g_uiGlitchMode) + ";sec=" + std::to_string(g_uiSecSolve ? 1 : 0)
            + ";search=" + std::to_string(g_uiSearch)
            + ";natural=" + std::to_string(Mod::get()->getSettingValue<bool>("natural-timing"))
-           + ";swift=" + std::to_string(Mod::get()->getSettingValue<bool>("swift-clicks"));
+           + ";swift=" + std::to_string(Mod::get()->getSettingValue<bool>("swift-clicks"))
+           + tickrate::profile.key();
 }
 inline std::string resumeKeyFor(int levelId) {
     return resumestore::keyText(levelId, resumestore::g_uiLevelHash, Mod::get()->getVersion().toVString(), resumeSettingsText());
@@ -75,7 +77,7 @@ inline bool uiConfigureSession(int levelId) {
         return false;
     if (g_uiMode == UI_MODE_BURST || dapath::game::playingFile()) {
         uiSessionBase(levelId);
-        g_cfg.fastdt = 1.f / tickrate::kTicksPerSecondF;
+        g_cfg.fastdt = tickrate::profile.trialDelta();
         g_cfg.fastloops = static_cast<int>(Mod::get()->getSettingValue<int64_t>("trial-speed"));
         g_cfg.frameBudgetMs = 18.0;
         g_cfg.maxAttempts = 1000000;
@@ -86,7 +88,7 @@ inline bool uiConfigureSession(int levelId) {
         g_replayStep = 0;
         if (dapath::game::playingFile()) {
             g_cfg.fastdt = 0.f;
-            g_replayStep = g_uiReplayStep ? 60 : 0;
+            g_replayStep = tickrate::profile.replayRate(g_uiReplayStep);
         }
         g_humanRanges.clear();
     } else if (g_uiMode == UI_MODE_SOLVE) {
@@ -160,7 +162,7 @@ inline bool uiConfigureSession(int levelId) {
         // Give the session a fast loop to fall back on, so the render key has somewhere to
         // send the frames. Without one, turning the screen off just makes the game invisible
         // at the same speed, which is all cost and no gain
-        g_cfg.fastdt = 1.f / 60.f;   // 4 physics ticks per call
+        g_cfg.fastdt = tickrate::profile.trialDelta();
         g_cfg.fastloops = 1800;      // ...and this many calls per frame once the screen is off
         // ...but never more than 30 ms of them: the window has to keep answering on a heavy
         // level, where 1,800 calls took 8-18 s (Config::frameBudgetMs), and the replay panel
@@ -210,7 +212,8 @@ inline bool uiConfigureSession(int levelId) {
             g_cfg.waveToggle = kWaveToggleDefault;
         }
         // Section search: on unless Options turned it off (cfg dpsecauto=0, the same switch).
-        if (!g_uiSecSolve) g_cfg.dpSecAuto = false;
+        // A real-time physics provider cannot rewind and step one tick per call.
+        if (!g_uiSecSolve || tickrate::profile.live()) g_cfg.dpSecAuto = false;
         // The veto boxes of the replay panel (cfg humanveto, human_veto.hpp): the setting, Windows only, for a Solve from the play menu -- a worker's cfg file has its own key.
 #ifdef GEODE_IS_WINDOWS
         if (Mod::get()->getSettingValue<bool>("solve-veto-boxes")) {
@@ -276,7 +279,7 @@ inline bool uiConfigureSession(int levelId) {
             g_cfg.coinMode = true;
             g_cfg.coinFiles = true;
         }
-        g_replayStep = g_replayStepCfg >= 0 ? g_replayStepCfg : (g_uiReplayStep ? 60 : 0);
+        g_replayStep = tickrate::profile.replayRate(g_uiReplayStep);
         log::info("panel: replay lv{} from {}{}", levelId, name, g_replayStep > 0 ? ", fixed replay step 1/" + std::to_string(g_replayStep) + " s" : std::string());
     }
     openFiles();

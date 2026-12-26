@@ -25,8 +25,7 @@ using namespace p1;
 class $modify(VTimeScheduler, cocos2d::CCScheduler) {
     GDSOLVER_HOOK_GUARD()
     void update(float dt) {
-        // Measure wall time before vtime replaces dt. Classic takes four
-        // physics ticks per update at 240 Hz, Burst and Platformer take one.
+        // Budget simulated frames at the session's target FPS.
         // A zero-call frame must also give the scheduler's actions zero time.
         static dapath::SolvePacer pacer;
         dapath::game::solveCalls = 1;

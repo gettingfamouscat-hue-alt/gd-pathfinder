@@ -5,7 +5,7 @@
   },
   "id": "damia.dapath",
   "name": "DaPath",
-  "version": "v1.0.6",
+  "version": "v1.0.7",
   "developers": [
     "damia",
     "gdsolver contributors"
@@ -116,10 +116,26 @@
         "win"
       ]
     },
+    "timing-tps": {
+      "type": "int",
+      "name": "Bypass TPS",
+      "description": "Leave at 0 to detect the physics rate. If a bypass hides its rate, enter the same TPS here (30 to 100000). This only tells DaPath how to time a run.",
+      "default": 0,
+      "min": 0,
+      "max": 100000
+    },
+    "timing-fps": {
+      "type": "int",
+      "name": "Bypass FPS",
+      "description": "Leave at 0 to follow the game. If an external limiter hides your FPS, enter its target here for trial timing. Your display settings stay unchanged.",
+      "default": 0,
+      "min": 0,
+      "max": 100000
+    },
     "replay-fixed-step": {
       "type": "bool",
       "name": "Fixed replay step",
-      "description": "Advance the replay in fixed 1/60-second steps. This can make playback look like 60 FPS on a faster display.",
+      "description": "Use a fixed interval at the detected FPS for replay. Leave off to follow live frame times. CBF Physics Bypass always uses live frame times.",
       "default": false
     },
     "key-overlay": {

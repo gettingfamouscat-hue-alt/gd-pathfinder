@@ -10,7 +10,13 @@ DaPath finds routes through Geometry Dash levels and saves successful runs as `.
 
 Clicking or holding **Play** always goes straight to the game's normal level launch. Geometry Dash may still ask about missing songs or high object counts.
 
-Start outside practice mode, with other bots, noclip, Click Between Frames and physics overrides turned off. If you have GD Solver installed separately, disable it first. Both mods hook the same game functions.
+Start outside practice mode with other bots and noclip turned off. If you have GD Solver installed separately, disable it first. Both mods hook the same game functions.
+
+### FPS, TPS and input settings
+
+Pathfind reads the frame interval and physics rate when you start a run. It leaves your FPS cap, VSync, Click Between Frames (CBF), Click Between Steps (CBS) and Click on Steps settings alone. Leave **Bypass FPS** and **Bypass TPS** at zero for automatic detection. If another mod hides its target, enter that rate in the matching DaPath field. These fields only tell DaPath how to time a run.
+
+Restart Pathfind after changing timing. The Geode log shows the detected rates on the `timing:` line. Play a saved route with the same timing settings. With CBF Physics Bypass, trials use real frame times and skip the accelerated loop and automatic single-step section search. The classic model is tuned for 240 TPS, so other rates can require more attempts or fail to solve.
 
 The playfield can go dark while DaPath works. **F5** toggles rendering during a classic solve. **F2** pauses or resumes, and **F9** returns to the level screen.
 

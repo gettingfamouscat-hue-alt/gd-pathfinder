@@ -14,7 +14,10 @@ DaPath can also split the player update at a release. At 240 ticks per second,
 player update splits. Level triggers and collision checks still run on the
 usual game clock. Two-player and platformer searches use whole ticks.
 
-The file's frame rate remains 240. Files with fractional releases use the
+The file's frame rate is the run's physics rate. Each pair of CBS half steps
+counts as one tick. CBF Physics Bypass uses a nominal rate based on its mode
+and the frame interval. Variations in live frame times can affect playback.
+Files with fractional releases use the
 optional GDR2 input extension `dapath.subframe.v1`. Each input payload is a
 length-prefixed unsigned varint giving an offset from 0 to 999 thousandths
 of its tick. Ordinary replays omit the extension. A player that skips the

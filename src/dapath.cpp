@@ -155,8 +155,11 @@ std::string verifiedSeed(int level, const std::string& settings, const std::stri
         const auto options = Mod::get()->getSavedValue<std::string>(selection + "-options", "");
         // Older releases did not store the options with their replay. Only
         // reuse those clears with the original default search settings.
-        if (options.empty() ? settings != "coins=0;glitch=0;sec=1;search=0;natural=1;swift=1"
-                            : options != settings) return {};
+        const auto cached = options.empty() ? "coins=0;glitch=0;sec=1;search=0;natural=1;swift=1" : options;
+        // Pre-1.0.7 clears have no timing key. They can be retried as seeds
+        // at their recorded TPS, but never resumed from a partial state.
+        if (cached != settings && (cached.find(";fps=") != std::string::npos ||
+            cached != settings.substr(0, settings.find(";fps=")) || tickrate::profile.live())) return {};
         auto r = gdr2::load(file);
         if (r.gameVersion != 22091 || r.framerate != tickrate::kTicksPerSecond ||
             r.levelId != static_cast<std::uint32_t>((std::max)(level, 0)) || r.platformer ||
@@ -182,6 +185,7 @@ bool playingFile() { return run.phase == Phase::Saved; }
 
 bool begin(bool burst, bool replay) {
     run = Run{};
+    commandStep = {};
     clearRelease();
     fastSearch = Mod::get()->getSettingValue<bool>("fast-search");
     const bool load = replay && replaySelected;
@@ -190,7 +194,12 @@ bool begin(bool burst, bool replay) {
     if (load) {
         try {
             auto file = gdr2::load(lastFile(selection));
-            if (file.framerate != tickrate::kTicksPerSecond || file.gameVersion != 22091 ||
+            if (file.framerate != tickrate::kTicksPerSecond) {
+                message(fmt::format("Replay needs {} TPS. Current rate is {} TPS", file.framerate,
+                    tickrate::kTicksPerSecondI), false);
+                return false;
+            }
+            if (file.gameVersion != 22091 ||
                 file.skippedExtensions || !file.deaths.empty() || file.duration > 86400.f || !supportedTiming(file))
                 throw std::runtime_error("Unsupported timing or metadata");
             run.duration = static_cast<std::uint64_t>(file.duration * file.framerate + 0.5);
@@ -251,7 +260,7 @@ void commands(GJBaseGameLayer* layer) {
             stop("Replay does not match this level");
             return;
         }
-        run.planner.emplace(run.platform, run.dual, run.cap, run.limit, run.swift);
+        run.planner.emplace(run.platform, run.dual, run.cap, run.limit, run.swift, tickrate::kTicksPerSecondI);
         detectGoal(pl);
     }
     if (run.phase == Phase::Verify || run.phase == Phase::Saved) {

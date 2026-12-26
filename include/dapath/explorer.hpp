@@ -5,12 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <utility>
 #include <vector>
 
 namespace dapath {
 
-// One 240 Hz physics step. Bits 0..2 are P1 jump/left/right, 3..5 are P2.
+// One physics step. Bits 0..2 are P1 jump/left/right, 3..5 are P2.
 // cps requests extra P1 clicks. The adapter should end the step at mask.
 // swift requests one P1 tap. 1..999 is the release offset in thousandths
 // of this tick. 1000 sends both edges together before the physics step.
@@ -25,7 +26,12 @@ struct Action {
 // steer online. Keep a second route for detours that temporarily lose ground.
 class Explorer {
     using Tick = std::size_t;
-    static constexpr Tick hz = 240;
+    Tick hz_;
+    // Search windows were tuned at 240 TPS. Individual input edges, swift
+    // fractions and retry counts still use the actual physics grid.
+    Tick ticks(Tick at240) const {
+        return (std::max)(Tick{1}, (at240 * hz_ + 120) / 240);
+    }
     static constexpr double worst = -(std::numeric_limits<double>::max)();
     struct Route {
         std::vector<Action> path;
@@ -65,7 +71,7 @@ class Explorer {
     // second press. Especially useful on tight release and dual timings.
     bool shiftEdge(Route const& route, Tick n) {
         Tick found = 0, edge = 0;
-        for (Tick i = n; i > 1 && n - i < hz; --i) {
+        for (Tick i = n; i > 1 && n - i < hz_; --i) {
             auto a = route.path[i - 1], b = route.path[i - 2];
             if (a.swift || b.swift) continue;
             if ((a.mask != b.mask || a.cps != b.cps) && random(++found) == 0)
@@ -83,7 +89,7 @@ class Explorer {
     Tick editEnd(Route const& route) const {
         // A retreat may put the closest point at the fork. Work on the
         // obstacle at the end of a detour instead of undoing the turn.
-        if (platformer_ && probe_ != Probe::Detour && route.path.size() > route.peak + hz / 2)
+        if (platformer_ && probe_ != Probe::Detour && route.path.size() > route.peak + ticks(120))
             return route.peak + 1;
         return route.path.size();
     }
@@ -96,20 +102,20 @@ class Explorer {
         constexpr Tick count = sizeof(halfSeconds) / sizeof(halfSeconds[0]);
         const Tick index = forkIndex_++;
         const Tick window = platformer_ ? index / 2 : index;
-        const Tick lead = halfSeconds[window % count] * (hz / 2) + 24;
-        const Tick offset = (window / count * 47) % (hz / 2);
-        cut_ = n > lead + offset ? n - lead - offset : (window * 47) % (n - 48);
+        const Tick lead = ticks(halfSeconds[window % count] * 120 + 24);
+        const Tick offset = (window / count * ticks(47)) % ticks(120);
+        cut_ = n > lead + offset ? n - lead - offset : (window * ticks(47)) % (n - ticks(48));
         // Also revisit actual choices: undo an earlier tap or burst that
         // entered a side route, even if it fell between the fixed windows.
         if (window % 3 == 1) {
             Tick found = 0;
-            for (Tick t = n - 96; t > 0 && n - t <= 5 * hz; --t) {
+            for (Tick t = n - ticks(96); t > 0 && n - t <= 5 * hz_; --t) {
                 auto prev = best_.path[t - 1], a = best_.path[t];
                 if (((a.mask & ~prev.mask) || (a.cps && !prev.cps) || a.swift) && random(++found) == 0)
                     cut_ = t;
             }
         }
-        until_ = cut_ + 48;
+        until_ = cut_ + ticks(48);
         probe_ = Probe::Fork;
         jump_ = twoPlayer_ && (window / count) % 2 ? 8 : 1;
         if (platformer_ && index % 2 == 0) {
@@ -133,20 +139,20 @@ class Explorer {
         const bool held = (parent.path[n - 1].mask & 1) != 0;
         if (misses < 2) {
             Tick edge = n - 1;
-            while (edge > start && n - edge <= 72 &&
+            while (edge > start && n - edge <= ticks(72) &&
                    bool(parent.path[edge - 1].mask & 1) == held) --edge;
-            if (edge > start && n - edge <= 72) {
+            if (edge > start && n - edge <= ticks(72)) {
                 // Extend the last arc on the first retry, shorten it on the next.
-                cut_ = misses ? edge - (std::min)(edge - start, Tick{16}) : edge;
-                until_ = misses ? edge : edge + 16;
+                cut_ = misses ? edge - (std::min)(edge - start, ticks(16)) : edge;
+                until_ = misses ? edge : edge + ticks(16);
                 edit_ = (misses ? held : !held) ? Edit::Jump : Edit::Release;
                 return;
             }
         }
         constexpr Tick lead[] = {44, 64, 28, 48, 20, 8};
         constexpr Tick span[] = {42, 50, 32, 24, 16, 8};
-        cut_ = n - (std::min)(parent.shipTicks, lead[misses]);
-        until_ = (std::min)(n + 4, cut_ + span[misses]);
+        cut_ = n - (std::min)(parent.shipTicks, ticks(lead[misses]));
+        until_ = (std::min)(n + ticks(4), cut_ + ticks(span[misses]));
         edit_ = held ? Edit::Release : Edit::Jump;
     }
 
@@ -154,26 +160,26 @@ class Explorer {
     // collision. A tap may start only with the button up. Leave burst gates
     // and the even-numbered sweep of full physics ticks alone.
     bool swiftProbe(const Route& parent, Tick n) {
-        constexpr Tick window = 96;
-        Tick sites[window], count = 0;
+        const Tick window = ticks(96);
+        std::vector<Tick> sites;
+        sites.reserve((std::min)(n, window));
         bool foundPress = false;
         for (Tick end = n; end && n - end < window; --end) {
             const auto i = end - 1;
             const auto a = parent.path[i];
             if (a.cps || a.swift) continue;
             if (i && ((parent.path[i - 1].mask & 1) || parent.path[i - 1].cps)) continue;
-            sites[count] = i;
+            sites.push_back(i);
             if (!foundPress && (a.mask & 1)) {
-                std::swap(sites[0], sites[count]);
+                std::swap(sites.front(), sites.back());
                 foundPress = true;
             }
-            ++count;
         }
-        if (!count) return false;
+        if (sites.empty()) return false;
         const bool split = !platformer_ && !twoPlayer_;
         const Tick index = swiftIndex_++;
         const Tick site = split ? index / 3 : index;
-        cut_ = sites[site % count];
+        cut_ = sites[site % sites.size()];
         until_ = cut_ + 1;
         // Replace the entire hold so it cannot restart on the following tick.
         if (parent.path[cut_].mask & 1) {
@@ -193,7 +199,7 @@ class Explorer {
         Tick misses = plateau_;
         // One in four attempts can pursue a losing branch. Keep every even
         // attempt available for the main route's exhaustive one-tick sweep.
-        if (plateau_ >= 11 && plateau_ % 4 == 3 && editEnd(best_) > 96) {
+        if (plateau_ >= 11 && plateau_ % 4 == 3 && editEnd(best_) > ticks(96)) {
             if (detour_.path.empty() || detourMisses_ >= 10) {
                 fork(editEnd(best_));
                 return;
@@ -221,10 +227,10 @@ class Explorer {
             && !(twoPlayer_ && (misses == 1 || misses == 4))) {
             constexpr Tick lookback[] = {24, 12, 6, 24, 24, 24};
             constexpr Tick span[] = {30, 18, 12, 12, 4, 1};
-            cut_ = n - (std::min)(parent.waveTicks, lookback[misses]);
-            until_ = n + 6;
+            cut_ = n - (std::min)(parent.waveTicks, ticks(lookback[misses]));
+            until_ = n + ticks(6);
             waveDown_ = !(parent.path[cut_].mask & 1);
-            waveSpan_ = span[misses];
+            waveSpan_ = span[misses] == 1 ? 1 : ticks(span[misses]);
             waveOnly_ = true;
             edit_ = Edit::Wave;
             return;
@@ -234,32 +240,33 @@ class Explorer {
         // Do not keep the burst going into unexplored parts of the level.
         if (cap_ && parent.repeats >= 3 && (!ship || misses >= 13) &&
             (misses == 5 || misses == 7 || misses == 9 || misses % 16 == 13)) {
-            lead = misses == 5 ? 24 : misses == 7 ? 96 : misses == 9 ? hz : 8 + random(72);
+            lead = misses == 5 ? ticks(24) : misses == 7 ? ticks(96) : misses == 9 ? hz_ :
+                   ticks(8) + random(ticks(72));
             if (wave) {
-                if (misses == 7) lead = 24;
-                else if (misses == 9) lead = 96;
-                else if (misses == 13) lead = hz;
+                if (misses == 7) lead = ticks(24);
+                else if (misses == 9) lead = ticks(96);
+                else if (misses == 13) lead = hz_;
                 lead = (std::min)(lead, parent.waveTicks);
                 waveOnly_ = true;
             } else if (ship) {
-                if (misses == 13) lead = 24;
-                else if (misses == 29) lead = 96;
-                else if (misses == 45) lead = hz;
+                if (misses == 13) lead = ticks(24);
+                else if (misses == 29) lead = ticks(96);
+                else if (misses == 45) lead = hz_;
                 lead = (std::min)(lead, parent.shipTicks);
                 shipOnly_ = true;
             }
             cut_ = n > lead ? n - lead : 0;
-            until_ = n + 6;
+            until_ = n + ticks(6);
             edit_ = Edit::Burst;
             return;
         }
         // A new failure just after a burst stopped can be a longer corridor.
         // Extend only that proven prefix, one short section at a time.
         if (!wave && !ship && !misses && cap_ && n && !parent.path[n - 1].cps) {
-            for (Tick i = n; i > parent.lastFlightEnd && n - i <= 8; --i) {
+            for (Tick i = n; i > parent.lastFlightEnd && n - i <= ticks(8); --i) {
                 if (parent.path[i - 1].cps) {
                     cut_ = i;
-                    until_ = n + 24;
+                    until_ = n + ticks(24);
                     edit_ = Edit::Burst;
                     return;
                 }
@@ -269,33 +276,36 @@ class Explorer {
             misses >= 7 && misses % 2 && (misses < 16 || misses % 16 == 1 || misses % 16 == 5)
             && swiftProbe(parent, n)) return;
         switch (misses) {
-            case 0: lead = 40; length = 22; edit_ = Edit::Flip; break;
-            case 1: lead = 52; length = 32; edit_ = twoPlayer_ ? Edit::Both : Edit::Jump; break;
-            case 2: lead = 24; length = 18; edit_ = Edit::Flip; break;
-            case 3: lead = 68; length = 24; edit_ = Edit::Jump; break;
-            case 4: lead = 8; length = 6; edit_ = Edit::Flip; jump_ = twoPlayer_ ? 8 : 1; break;
-            case 5: lead = 84; length = 22; edit_ = Edit::Jump; break;
+            case 0: lead = ticks(40); length = ticks(22); edit_ = Edit::Flip; break;
+            case 1: lead = ticks(52); length = ticks(32); edit_ = twoPlayer_ ? Edit::Both : Edit::Jump; break;
+            case 2: lead = ticks(24); length = ticks(18); edit_ = Edit::Flip; break;
+            case 3: lead = ticks(68); length = ticks(24); edit_ = Edit::Jump; break;
+            case 4: lead = ticks(8); length = ticks(6); edit_ = Edit::Flip; jump_ = twoPlayer_ ? 8 : 1; break;
+            case 5: lead = ticks(84); length = ticks(22); edit_ = Edit::Jump; break;
             default: {
                 if (misses % 2 == 0) {
-                    // Coprime stride visits every tick in the last 96 steps.
-                    lead = 1 + ((misses / 2 - 3) * 37) % 96;
+                    // Keep every tick reachable, including at nonstandard rates.
+                    const Tick window = ticks(96);
+                    Tick stride = ticks(37);
+                    while (std::gcd(stride, window) != 1) ++stride;
+                    lead = 1 + ((misses / 2 - 3) * stride) % window;
                     edit_ = Edit::Flip;
                     length = 1;
                 } else {
                     if (random(6) == 0 && shiftEdge(parent, n)) return;
                     // Most edits are local. Widen periodically to change an
                     // earlier orb, landing, direction, or route through a fork.
-                    Tick window = random(6) == 0 ? (std::min)(n, 2 * hz + misses * 4) : 96;
+                    Tick window = random(6) == 0 ? (std::min)(n, 2 * hz_ + ticks(misses * 4)) : ticks(96);
                     if (misses > 96 && random(16) == 0) window = n;
                     lead = 1 + random((std::max)(Tick{1}, (std::min)(n, window)));
-                    length = 1 + random(1 + random(96));
+                    length = 1 + random(1 + random(ticks(96)));
                     jump_ = twoPlayer_ && random(2) ? 8 : 1;
                     switch (random(platformer_ ? 9 : 6)) {
                         case 0: edit_ = Edit::Jump; break;
                         case 1: edit_ = Edit::Flip; break;
                         case 2: edit_ = Edit::Release; break;
                         case 3: edit_ = twoPlayer_ ? Edit::Both : Edit::Tap; break;
-                        case 4: edit_ = Edit::Jump; length = 18 + random(15); break;
+                        case 4: edit_ = Edit::Jump; length = ticks(18) + random(ticks(15)); break;
                         case 5: edit_ = Edit::Tap; break;
                         case 6: case 7: edit_ = Edit::Strafe; left_ = random(2) != 0; break;
                         default: edit_ = Edit::Coast; break;
@@ -310,12 +320,12 @@ class Explorer {
     Action steer(float dx, float dy, bool grounded) {
         if (!platformer_) return {};
         std::uint8_t command = dx < -2.f ? 2 : (dx > 2.f ? 4 : 0);
-        if (blocked_ >= 8 && grounded) {
-            jumpUntil_ = tick() + 18;
+        if (blocked_ >= ticks(8) && grounded) {
+            jumpUntil_ = tick() + ticks(18);
             blocked_ = 0;
         }
-        if (std::abs(dx) < 50.f && dy > 10.f && grounded && tick() >= jumpUntil_ + 6)
-            jumpUntil_ = tick() + 18;
+        if (std::abs(dx) < 50.f && dy > 10.f && grounded && tick() >= jumpUntil_ + ticks(6))
+            jumpUntil_ = tick() + ticks(18);
         if (tick() < jumpUntil_) command |= 1;
         if (twoPlayer_) command |= static_cast<std::uint8_t>(command << 3);
         return {command, 0};
@@ -347,7 +357,7 @@ class Explorer {
                 // Multiple edges in one physics step can fire counters, but
                 // the wave needs a different final state on consecutive ticks.
                 // With >=1 press per tick this costs no additional presses.
-                const bool down = cap_ >= hz && (!t || !(trial_.path.back().mask & 1));
+                const bool down = cap_ >= hz_ && (!t || !(trial_.path.back().mask & 1));
                 a.mask = static_cast<std::uint8_t>((a.mask & ~1) | (down ? 1 : 0));
                 a.cps = cap_;
                 return a;
@@ -365,8 +375,10 @@ class Explorer {
     }
 
 public:
-    Explorer(bool platformer, bool twoPlayer, int maxCps, unsigned maxAttempts, bool allowSwift = true)
-        : platformer_(platformer), twoPlayer_(twoPlayer), allowSwift_(allowSwift),
+    Explorer(bool platformer, bool twoPlayer, int maxCps, unsigned maxAttempts,
+             bool allowSwift = true, unsigned ticksPerSecond = 240)
+        : hz_(ticksPerSecond ? ticksPerSecond : 240),
+          platformer_(platformer), twoPlayer_(twoPlayer), allowSwift_(allowSwift),
           cap_(static_cast<std::uint16_t>(std::clamp(maxCps, 0, 10000))),
           budget_((std::max)(1u, maxAttempts)) {}
 
@@ -374,8 +386,8 @@ public:
     Tick attempts() const { return attempt_; }
     Tick attemptsLeft() const { return budget_ - attempt_; }
     bool stalled() const {
-        return idle_ >= (platformer_ ? 2 : 8) * hz ||
-            (platformer_ && tick() >= trial_.peak + 6 * hz);
+        return idle_ >= (platformer_ ? 2 : 8) * hz_ ||
+            (platformer_ && tick() >= trial_.peak + 6 * hz_);
     }
 
     Action next(float x, float y, float targetX, float targetY, bool grounded, bool wave = false,
@@ -430,13 +442,13 @@ public:
             if (probe_ != Probe::Fork) {
                 auto& parent = probe_ == Probe::Detour ? detour_ : best_;
                 const Tick oldEnd = editEnd(parent), newEnd = editEnd(trial_);
-                if (oldEnd <= newEnd + 8 && newEnd <= oldEnd + 8) ++parent.repeats;
+                if (oldEnd <= newEnd + ticks(8) && newEnd <= oldEnd + ticks(8)) ++parent.repeats;
             }
             if (probe_ == Probe::Fork) {
                 detour_.path.clear();
                 // Keep the shorter route even while the main attempts reach
                 // their usual dead end. An unchanged outcome gives no lead.
-                if (!sameEnd && trial_.path.size() > cut_ + 12) {
+                if (!sameEnd && trial_.path.size() > cut_ + ticks(12)) {
                     std::swap(detour_, trial_);
                     detourMisses_ = 0;
                 }
