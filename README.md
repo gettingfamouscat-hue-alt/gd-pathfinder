@@ -1,5 +1,7 @@
 # DaPath
 
+[Download DaPath and view the installation guide](https://getdapath.vercel.app/)
+
 DaPath finds routes through Geometry Dash levels and saves successful runs as `.gdr2` replays. The release supports **Geometry Dash 2.2091** with **Geode 6.1** on Windows x64 and Apple Silicon Macs (M1 or newer, macOS 13.3+).
 
 ## First run

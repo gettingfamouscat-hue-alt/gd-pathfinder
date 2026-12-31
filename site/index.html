@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060910">
+  <meta name="description" content="Download DaPath, a local Geometry Dash pathfinder for Geode. Search for a route, check it in-game and export a .gdr2 replay.">
+  <title>DaPath — Geometry Dash Pathfinder</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 .65a11.65 11.65 0 0 0-3.68 22.7c.59.11.8-.25.8-.56v-2.17c-3.25.71-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.73.09-.72.09-.72 1.17.08 1.79 1.21 1.79 1.21 1.04 1.78 2.73 1.26 3.39.97.11-.75.41-1.26.74-1.55-2.6-.3-5.32-1.3-5.32-5.79 0-1.28.46-2.33 1.21-3.15-.12-.29-.52-1.49.12-3.1 0 0 .98-.32 3.21 1.2a11.15 11.15 0 0 1 5.86 0c2.22-1.52 3.2-1.2 3.2-1.2.64 1.61.24 2.81.12 3.1.75.82 1.21 1.87 1.21 3.15 0 4.5-2.73 5.49-5.32 5.78.42.36.79 1.07.79 2.16v3.18c0 .31.21.67.82.55A11.65 11.65 0 0 0 12 .65Z"/>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5"/></symbol>
+    <symbol id="win" viewBox="0 0 24 24">
+      <path stroke="none" fill="currentColor" d="M1 4.1 10 3v8H1zm10.5-1.3L23 1v10H11.5zM1 12.5h9v8L1 19.3zm10.5 0H23V23l-11.5-2Z"/>
+    </symbol>
+    <symbol id="mac" viewBox="0 0 24 24">
+      <path stroke="none" fill="currentColor" d="M17.5 12.8c0-2.94 2.39-4.36 2.51-4.43-1.35-2-3.46-2.27-4.2-2.31-1.8-.19-3.47 1.1-4.4 1.1-.94 0-2.31-1.06-3.85-1.03-1.96.03-3.77 1.16-4.8 2.91-2.05 3.56-.52 8.85 1.46 11.73 1 1.41 2.15 3 3.68 2.94 1.48-.06 2.04-.94 3.86-.94s2.3.94 3.86.91c1.59-.03 2.6-1.43 3.57-2.85 1.12-1.65 1.59-3.25 1.6-3.33-.04-.02-3.26-1.24-3.29-4.7ZM14.55 4.18C15.4 3.13 15.98 1.73 15.83.3c-1.24.06-2.79.86-3.67 1.88-.79.9-1.49 2.38-1.3 3.76 1.39.1 2.8-.7 3.69-1.76Z"/>
+    </symbol>
+  </svg>
+  <a href="#main" class="skip">Skip to content</a>
+  <header class="mast" id="top">
+    <div class="wrap nav">
+      <a class="brand" href="#top"><img src="icon.svg" alt="" width="35" height="35">DaPath</a>
+      <nav aria-label="Main">
+        <a class="nav-item" href="#setup">Installation</a>
+        <a class="nav-item" href="#controls">Controls</a>
+        <a class="external" href="https://github.com/gettingfamouscat-hue-alt/gd-pathfinder" rel="noopener">
+          <svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg aria-hidden="true" class="out"><use href="#arrow"/></svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap stage">
+        <div class="intro">
+          <div class="eyebrow"><i></i>Geometry Dash pathfinder</div>
+          <h1 id="title"><img src="wordmark.svg" width="753" height="132" alt="DaPath"></h1>
+          <p class="lead">Find a route through a level, test it in-game, and export the clear as a <strong>.gdr2</strong> replay.</p>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest/download/damia.dapath.geode"><svg aria-hidden="true"><use href="#download"/></svg>Download DaPath</a>
+            <a class="btn secondary" href="#setup">Install guide<svg aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
+          </div>
+          <div class="systems">
+            <span><svg aria-hidden="true"><use href="#win"/></svg>Windows x64</span>
+            <span><svg aria-hidden="true"><use href="#mac"/></svg>Apple Silicon</span>
+            <a href="https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest" aria-label="Read v1.0.8 release notes">v1.0.8<svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true"></div>
+      </div>
+    </section>
+    <section class="highlights" aria-label="Features">
+      <div class="wrap columns">
+        <article>
+          <svg class="feature" viewBox="0 0 36 36" aria-hidden="true"><path d="M6 24V10a4 4 0 0 1 4-4h7a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1a4 4 0 0 0-4 4v6a4 4 0 0 0 4 4h8m-4-4 4 4-4 4"/><circle cx="6" cy="27" r="3"/><path d="M30 30V6l5 5-5 5"/></svg>
+          <div><h2>Route search</h2><p>DaPath tries new inputs whenever a route hits a dead end.</p></div>
+        </article>
+        <article>
+          <svg class="feature" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 19h7l5-14 8 26 5-17 3 5h6"/></svg>
+          <div><h2>Natural timing</h2><p>Longer ship glides and fewer wave taps when there’s space.</p></div>
+        </article>
+        <article>
+          <svg class="feature" viewBox="0 0 36 36" aria-hidden="true"><path d="M26 16V9l-6-6H6v30h14m-1-30v8h7M14 24h19m-7-7 7 7-7 7"/></svg>
+          <div><h2>Replay export</h2><p>Save the inputs from a full clear and play them back in DaPath.</p></div>
+        </article>
+      </div>
+    </section>
+    <section class="wrap setup" id="setup" aria-labelledby="setup-title">
+      <div class="left">
+        <div class="eyebrow"><i></i>Installation</div>
+        <h2 id="setup-title">Get started</h2>
+        <p>Use Geometry Dash <strong>2.2091</strong> with <a href="https://geode-sdk.org/">Geode 6.1<svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>. Both platforms use the same package.</p>
+        <a class="file-link" href="https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest/download/damia.dapath.geode"><svg aria-hidden="true"><use href="#download"/></svg>damia.dapath.geode</a>
+      </div>
+      <div class="instructions">
+        <input type="radio" name="os" id="win-os" checked><label for="win-os"><svg aria-hidden="true"><use href="#win"/></svg>Windows</label>
+        <input type="radio" name="os" id="mac-os"><label for="mac-os"><svg aria-hidden="true"><use href="#mac"/></svg>macOS</label>
+        <ol>
+          <li><h3>Close Geometry Dash</h3><p>Download the mod and leave the <code>.geode</code> file intact. In Steam, browse Geometry Dash’s local files.</p></li>
+          <li><h3>Move the mod into Geode</h3>
+            <p class="win">Copy the file into <code>Geometry Dash\geode\mods</code>. Replace any older copy.</p>
+            <p class="mac">In Finder, right-click <code>Geometry Dash.app</code> and choose <strong>Show Package Contents</strong>. Copy the file into <code>Contents/geode/mods</code> and replace any older copy.</p>
+          </li>
+          <li><h3>Open a level</h3>
+            <p class="mac">On an M1 or newer Mac with macOS 13.3+, start the game in native Apple Silicon mode. Intel Macs and Rosetta are unsupported.</p>
+            <p>Click the blue <strong class="blue">Pathfind</strong> button to search. Choose <strong>Play</strong> to play the level yourself.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+    <section class="wrap shortcuts" id="controls" aria-labelledby="controls-title">
+      <div class="left">
+        <div class="eyebrow"><i></i>In-game</div>
+        <h2 id="controls-title">Controls</h2>
+        <p>DaPath marks runs as tool-assisted. They don’t count toward game records.</p>
+      </div>
+      <dl>
+        <div><dt>Pause or resume</dt><dd><kbd>F2</kbd></dd></div>
+        <div><dt>Show or hide the playfield</dt><dd><kbd>F5</kbd></dd></div>
+        <div><dt>Leave the level</dt><dd><kbd>F9</kbd></dd></div>
+        <div><dt>Watch a saved replay</dt><dd><kbd>Shift</kbd> + click Pathfind</dd></div>
+        <div><dt>Open the replay folder</dt><dd><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + click Pathfind</dd></div>
+      </dl>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap bottom">
+      <a class="brand" href="#top"><img src="icon.svg" alt="" width="29" height="29">DaPath</a>
+      <a href="https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases">Releases<svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
+      <a href="https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/issues">Report an issue<svg class="out" aria-hidden="true"><use href="#arrow"/></svg></a>
+    </div>
+  </footer>
+</body>
+</html>
