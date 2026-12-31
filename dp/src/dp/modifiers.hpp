@@ -26,6 +26,12 @@ namespace dp {
 // (which climbs through), so a mode -1 box there closes the truth along with the lie.
 struct DeadBand { double x0, x1; int mode; double y0, y1; };
 inline std::vector<DeadBand> g_deadBands;
+
+// --mainroute x0,x1,mode,y0,y1 requires both the mode and the height at
+// entry. Sorted, disjoint windows let a whole frontier group share a lookup.
+struct RouteWindow { double x0, x1; int mode; double y0, y1; };
+inline std::vector<RouteWindow> g_mainRoute;
+
 // FORCE BOX (id 2069, type 40): the same m_stateForce family as 3645 (as the 2866
 // note below says, 2069/3645 share one counter). lv22 has 13, all rot=0 (pointing
 // up). Measured (uid14472 (18,975,645) 30x30, one ship pass, 2026-08-16):

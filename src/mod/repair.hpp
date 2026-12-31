@@ -3,6 +3,7 @@
 #include "mod/tickrate_read.hpp"
 #include "mod/human_veto.hpp"
 #include "dapath/detour.hpp"
+#include "mod/main_route.hpp"
 #include "dapath/finishes.hpp"
 #include "dapath/flight_edits.hpp"
 #include "dapath/retries.hpp"
@@ -1282,6 +1283,23 @@ inline std::string g_planPath;
 inline std::string g_tailPath;
 inline std::chrono::steady_clock::time_point g_t0;
 inline std::string g_csv;          // the level, built once at session start
+inline dapath::MainRoute g_layoutRoute;
+inline bool g_routeRetry = false;
+
+// Check the actual flight, including a cached plan or a timing edit. A
+// restored anchor may have missing rows. Never infer a crossing over a gap.
+inline long long firstRouteMiss(long long tick) {
+    if (!g_uiSession || g_layoutRoute.rules().empty()) return -1;
+    const auto& rows = anchors::g_live;
+    const auto end = std::min(tick, static_cast<long long>(rows.size()) - 1);
+    for (long long t = 1; t <= end; ++t) {
+        const auto& a = rows[t-1];
+        const auto& b = rows[t];
+        if (!a.valid || !b.valid || a.gframe || b.gframe || a.dual || b.dual) continue;
+        if (g_layoutRoute.violation(a.x, b.x, b.y, b.mode)) return t;
+    }
+    return -1;
+}
 // ...and its size/fnv, in the shape fileSig gives a file (the same FNV-1a, low 32 bits): every call's
 // `input sig` line carries it as `level=`. The table is not a file argument -- the solver gets it in
 // memory -- and a level slice swaps the scene between the level and a copy of it, rebuilding g_csv
@@ -3730,7 +3748,13 @@ inline std::vector<std::string> baseArgs(const std::string& out,
     // calls would come back declined and be answered by the layer DP: say so once and ask for the DP outright. Beam follows coins
     // (it ranks the states by the coins they hold). The other reasons for a decline (rotation, control windows, item gates, a turned
     // start frame) depend on the level and the call, and the solver prints each one as `search: montecarlo declines (...)`.
-    std::string search = g_cfg.dpSearch;
+    // Keep the route checks in every repair and capacity tier. A time or
+    // memory limit cannot establish that a section has no normal route.
+    for (const auto& c : g_layoutRoute.rules()) {
+        a.push_back("--mainroute");
+        a.push_back(fmt::format("{},{},{},{},{}", c.x, c.x + 12., c.mode, c.low, c.high));
+    }
+    std::string search = g_routeRetry ? "dp" : g_cfg.dpSearch;
     if (search == "montecarlo" && g_cfg.coinRoute) {
         if (!g_searchNoted) {
             g_searchNoted = true;
@@ -8534,6 +8558,10 @@ inline void start(GJBaseGameLayer* l) {
         }
     }
     loadModePortals(g_csv);    // where the mode portals are; see missedPortalTick
+    g_layoutRoute = g_uiSession ? readMainRoute(l) : dapath::MainRoute{};
+    g_routeRetry = false;
+    if (!g_layoutRoute.rules().empty())
+        writeResult("pathfind: checking " + std::to_string(g_layoutRoute.rules().size()) + " route landmarks");
     g_detours.clear();
     g_finishChoices = {};
     g_comparedPlans.clear();
@@ -10148,6 +10176,19 @@ inline void onDeath(long long dt, float deathX) {
     if (g_running.load()) {
         ckOnDeath(dt, deathX);
         return;
+    }
+    // Rewind before the first missed section. Credit for the skipped tail
+    // would keep selecting the shortcut as the best repair point.
+    if (!g_recordAttempt && !g_deepActive) {
+        const long long miss = firstRouteMiss(dt);
+        if (miss > 0) {
+            dt = miss;
+            deathX = anchors::g_live[miss].x;
+            g_routeRetry = true;
+            g_forceAnchorT = std::max(2LL, miss - tickrate::kTicksPerSecondI);
+            g_forcePortalBand.clear();
+            writeResult("pathfind: retrying before a skipped section at tick " + std::to_string(miss));
+        }
     }
     // The plan that cleared a slice, dying on the level itself: the slice decides whether the
     // run goes back to a copy with objects put back (level_slice.hpp). Asked before the attempt's

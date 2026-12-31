@@ -10,6 +10,10 @@ Choose **Solve** or **Burst** in DaPath's settings. Solve plans a route and chec
 
 **Fast search** removes the 15x limit on trials. With Resume on, Solve can recheck an existing clear for the same layout. Turn off Resume for a fresh search.
 
+On forward sections, DaPath checks for skipped mode portals and routes far above or below the obstacles. A flagged route stays blocked even if the search runs out of attempts. The layout cannot always reveal the creator's intended route.
+
+The Pathfind bar estimates progress across the whole search. It keeps its furthest point through retries and reaches 100% only when the game confirms a clear.
+
 Press **F2** to pause or resume, **F5** to show the playfield during a classic solve and **F9** to return to the level screen.
 
 DaPath follows the game's frame interval and keeps your click settings. Leave **Bypass FPS** and **Bypass TPS** at zero for automatic detection. If a bypass hides its rate, enter its target in the matching field. On Mac, set **Bypass TPS** for custom physics rates outside CBF. Restart the search after changing timing. CBF Physics Bypass runs trials in real time.

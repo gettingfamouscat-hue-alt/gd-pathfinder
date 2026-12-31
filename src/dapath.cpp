@@ -4,6 +4,7 @@
 #include "dapath/inputs.hpp"
 #include "mod/tickrate.hpp"
 #include "mod/playlayer_helpers.hpp"
+#include "mod/main_route.hpp"
 #include <Geode/utils/file.hpp>
 #include <optional>
 
@@ -19,6 +20,8 @@ struct Run {
     Phase phase = Phase::Disabled;
     Next next = Next::None;
     std::optional<Explorer> planner;
+    MainRoute route;
+    std::optional<float> previousX;
     InputClock clock;
     gdr2::Replay candidate;
     FinishChoices choices;
@@ -29,6 +32,7 @@ struct Run {
     bool naturalTiming = false;
     bool swift = true;
     float goalX = 0, goalY = 105;
+    float startDistance = 0;
     std::string reason;
 };
 Run run;
@@ -102,9 +106,40 @@ void rejectReplay(std::string reason) {
     } else stop(std::move(reason));
 }
 
+// A skipped section ends the trial at its entrance. Letting it run to the
+// next death would reward the bypass with a longer prefix on every retry.
+bool rejectBypass(PlayLayer* pl, bool finishing = false) {
+    if (run.platform || run.phase == Phase::Saved) return false;
+    auto* p = pl->m_player1;
+    if (!p) {
+        stop("Missing player at the finish");
+        return true;
+    }
+    const float x = p->getPositionX();
+    const bool early = finishing && run.goalX > 1.f && x >= 0.f &&
+        run.goalX - x > g_clearMargin && pl->getCurrentPercent() < 95.f &&
+        solver::g_endTriggerFiredTick < 0;
+    bool skipped = false;
+    if (pl->m_gameState.m_isDualMode || p->m_isGoingLeft || p->m_isSideways || g_gameFrame != 0) {
+        run.previousX.reset();
+    } else {
+        if (run.previousX && x > *run.previousX)
+            skipped = run.route.violation(*run.previousX, x, p->getPositionY(), solver::modeOf(p)) != nullptr;
+        run.previousX = x;
+    }
+    if (!early && !skipped) return false;
+    if (run.phase == Phase::Verify)
+        rejectReplay(early ? "Route ended early" : "Skipped a section");
+    else run.next = Next::Retry;
+    return true;
+}
+
 void detectGoal(PlayLayer* pl) {
     run.goalX = pl->m_endPortal ? pl->m_endPortal->getPositionX() : pl->m_levelLength;
-    if (!run.platform) return;
+    if (!run.platform) {
+        if (!playingFile()) run.route = readMainRoute(pl);
+        return;
+    }
     // End triggers, including those to the left of spawn, are better targets
     // than a level's rightmost piece of decoration. This is only a heuristic.
     if (pl->m_objects) {
@@ -221,6 +256,19 @@ bool begin(bool burst, bool replay) {
 bool active() { return run.phase != Phase::Disabled && g_started && g_uiSession; }
 bool pending() { return active() && run.next != Next::None; }
 
+// Sample once per displayed frame, outside the loop that simulates inputs.
+void sampleBurstProgress(PlayLayer* pl) {
+    if (!run.planner || !pl->m_player1 || pending()) return;
+    if (run.phase == Phase::Verify && run.duration) {
+        g_pathProgress.check(static_cast<double>(g_tick) / run.duration);
+    } else if (run.phase == Phase::Search && run.startDistance > 0.f) {
+        auto* p = pl->m_player1;
+        const float dx = run.goalX - p->getPositionX();
+        const float left = run.platform ? std::hypot(dx, run.goalY - p->getPositionY()) : dx;
+        g_pathProgress.plan(1. - left / run.startDistance);
+    }
+}
+
 void reset(PlayLayer*) {
     // This hook can also be reached from GD's delayed respawn or the restart
     // key. Never splice an old branch's input prefix onto a fresh attempt.
@@ -229,6 +277,7 @@ void reset(PlayLayer*) {
     }
     run.clock = {};
     run.cursor = 0;
+    run.previousX.reset();
     if (run.phase == Phase::Search) run.candidate.inputs.clear();
     if (run.next == Next::Retry) run.next = Next::None;
 }
@@ -262,7 +311,10 @@ void commands(GJBaseGameLayer* layer) {
         }
         run.planner.emplace(run.platform, run.dual, run.cap, run.limit, run.swift, tickrate::kTicksPerSecondI);
         detectGoal(pl);
+        const float dx = run.goalX - layer->m_player1->getPositionX();
+        run.startDistance = run.platform ? std::hypot(dx, run.goalY - layer->m_player1->getPositionY()) : dx;
     }
+    if (rejectBypass(pl)) return;
     if (run.phase == Phase::Verify || run.phase == Phase::Saved) {
         if (splitMissed || pendingRelease.offset) {
             rejectReplay("Swift timing unavailable");
@@ -346,8 +398,10 @@ bool takeClear(PlayLayer* pl) {
         stop("Incomplete route");
         return true;
     }
+    if (rejectBypass(pl, true)) return true;
     try {
         if (run.phase == Phase::Search) {
+            g_pathProgress.plan(1.);
             run.duration = static_cast<std::uint64_t>(g_tick);
             metadata(pl, run.candidate, run.duration);
             run.choices.prepare(run.candidate.inputs, run.duration, run.planner->attemptsLeft());
@@ -363,6 +417,7 @@ bool takeClear(PlayLayer* pl) {
         // tape to clear from spawn, so no remaining tape can improve on it.
         log::info("DaPath route {}/{} verified", run.choices.current(), run.choices.total());
         publish(run.candidate);
+        g_pathProgress.finish();
         if (g_testUiMenu) writeResult("swift: verified Burst replay");
         run.phase = Phase::Saved;
         g_cfg.fastdt = 0.f;

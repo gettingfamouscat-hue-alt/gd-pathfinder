@@ -1,6 +1,7 @@
 #pragma once
 // Session configuration (autorun.cfg keys), data root, shared session state.
 #include "mod/prelude.hpp"
+#include "dapath/progress.hpp"
 #include "mod/plan_edges.hpp"   // InputCmd, pushInputMask, writeInputLines
 #include "mod/rng_early.hpp"   // kRngEarlySeed, rngEarlyParse (cfg rngearly; no game dependency)
 #include "mod/attempt_verdict.hpp"   // AttemptEnd / AttemptVerdict and the loop's decisions on them (no game dependency)
@@ -2075,6 +2076,8 @@ inline bool g_switchPending = false;
 inline int g_hudIter = 0;
 // fixup usage (n/cap). The driver passes it as `fixups=n/cap` in hud.txt
 inline int g_hudFixups = 0, g_hudFixupCap = 0;
+// Display only. A solve can outlive the scene that renders its bar.
+inline dapath::PathProgress g_pathProgress;
 inline float g_hudVerifiedX = 0.f, g_hudAnchorX = 0.f;
 inline long long g_hudAnchorT = 0;
 inline std::string g_hudPhase;

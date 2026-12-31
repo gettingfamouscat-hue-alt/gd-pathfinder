@@ -23,14 +23,14 @@ def check_level(solver, spikes):
         )
         (root / "idle.txt").touch()
 
-        def run(*args):
+        def run(*args, expected_code=0):
             process = subprocess.run(
                 [solver, "level.csv", "--shadowstep=all", "--threads", "1",
                  "--cap", "128", *args],
                 cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, errors="replace", timeout=30,
             )
-            if process.returncode:
+            if process.returncode != expected_code:
                 raise RuntimeError(f"{args} failed on {spikes}\n{process.stdout}")
             return process.stdout
 
@@ -56,6 +56,19 @@ def check_level(solver, spikes):
             return events
 
         raw = verify("raw")
+
+        # These layouts have no portals. A cube can clear both spikes,
+        # but neither a ship exit nor a high lane is reachable here.
+        if spikes == (180, 390):
+            first = ["--mainroute", "80,92,-1,0,300"]
+            verify("main", *first, "--mainroute", "310,322,0,0,300")
+            for gate, style in (("310,322,1,0,300", []),
+                                ("310,322,-1,900,1200", ["--natural"])):
+                result = run(*style, *first, "--mainroute", gate, "--out", "blocked.txt",
+                             expected_code=1)
+                if not re.search(r"FAILED: frontier died at t=\d+ x=30[8-9]\.", result):
+                    raise AssertionError(f"Search accepted an impossible route gate {gate}")
+                assert not (root / "blocked.txt").exists()
 
         # The search tests the next x against the current y. Temporarily
         # exclude the original lane above the last spike, in every mode.
@@ -168,11 +181,44 @@ def check_ship(solver):
             print(f"Ship width {width}: {presses} presses, median half-second span {span:.1f}")
 
 
+def check_portals(solver):
+    # Both portals have room to pass them in the wrong mode. The search
+    # used to fly straight past the cube transition in this layout.
+    with tempfile.TemporaryDirectory(prefix="dapath-portals-") as temp:
+        root = Path(temp)
+        (root / "route.csv").write_text(
+            "id,type,cx,cy,w,h,groups,uid,radius,rot\n"
+            "13,5,465,195,34,86,0,12,0,0\n"
+            "12,6,1305,165,34,86,0,14,0,0\n"
+            "8,2,1785,105,6,12,0,16,0,0\n"
+            "8,2,2265,105,6,12,0,17,0,0\n",
+            encoding="ascii",
+        )
+        base = [solver, "route.csv", "--shadowstep=all", "--threads", "1", "--cap", "256"]
+        result = subprocess.run(base + ["--mainroute", "513,525,1,-1000,1000",
+            "--mainroute", "1353,1365,0,-1000,1000", "--out", "plan.txt"],
+            cwd=root, text=True, capture_output=True, timeout=60, check=True)
+        if "PARTIAL:" in result.stdout:
+            raise AssertionError(result.stdout[-500:])
+        with (root / "plan.txt.trace.csv").open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        for x, mode in [(513, "1"), (1353, "0")]:
+            row = next(row for row in rows if float(row["x"]) >= x)
+            if row["mode"] != mode:
+                raise AssertionError(f"Skipped a portal at {x}: {row}")
+        replay = subprocess.run(base + ["--replay", "plan.txt"], cwd=root,
+                                text=True, capture_output=True, timeout=30, check=True)
+        if "REPLAY: SURVIVED" not in replay.stdout + replay.stderr:
+            raise AssertionError("The route through both portals failed replay")
+        print("Verified ship and cube transitions")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("leveldp", type=Path)
     solver = parser.parse_args().leveldp.resolve(strict=True)
     check_level(solver, (180, 390))
     check_level(solver, (90, 120, 240))
+    check_portals(solver)
     check_flight(solver)
     check_ship(solver)

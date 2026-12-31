@@ -10,7 +10,7 @@
 using namespace p1;
 
 #include "mod/touch_controls.hpp"   // Android: the on-screen buttons that stand in for the keys
-#include "mod/progress_bars.hpp"    // the solve session's bars, drawn as GD's own level bar
+#include "mod/progress_bars.hpp"    // one progress bar for the whole search
 
 // ---- On-screen HUD: keeps progress visible even in fast mode (render skip) ----
 // Attached to the game layer's parent (the scene), so even when PlayLayer::visit skips rendering
@@ -244,7 +244,7 @@ inline void fitBotBadge(geode::Label* lbl) {
 }
 
 // ---- The progress bars ----
-// (A solve session's bars are drawn now, progress_bars.hpp; the text bar below is the external
+// (The solve session's bar is drawn in progress_bars.hpp; the text bar below is the external
 // driver's HUD only.)
 // The bars are spelled out in text inside the HUD label, and chatFont (Aller) is PROPORTIONAL, so
 // the two glyphs must have the same advance or the bar grows sideways as it fills -- which also
@@ -287,20 +287,6 @@ inline void barCells(char* out, double f) {
     out[BAR_CELLS] = 0;
 }
 
-// What the solver is doing. Solve sessions only: a replay has nothing to report that the badge
-// and the key line do not already say.
-// One "label  41%   detail" line, newline-terminated. Returns how much was written so the
-// caller can keep appending into the same buffer. The bars themselves are drawn
-// (progress_bars.hpp); the text keeps the numbers.
-inline int barLine(char* out, size_t cap, const char* label,
-                   double done, double total, const char* detail) {
-    if (cap == 0) return 0;
-    const double f = barFraction(done, total);
-    const int n = snprintf(out, cap, "%s %5.1f%%   %s\n", label, f * 100.0, detail);
-    if (n < 0) return 0;
-    return (n < (int)cap) ? n : (int)cap - 1;
-}
-
 inline void fillSessionHud(geode::Label* hud) {
     using namespace cocos2d;
     if (!hud) return;
@@ -330,45 +316,21 @@ inline void fillSessionHud(geode::Label* hud) {
     }
     float px = 0.f;
     if (auto* pl = PlayLayer::get()) if (pl->m_player1) px = pl->m_player1->getPositionX();
-    // In-process solve (the panel's Solve mode): there is no external driver writing hud.txt, so
-    // the loop fills the same numbers itself and this block reads them.
-    //
-    // TWO PROGRESSES, because they answer different questions and conflating them was actively
-    // misleading. `level` is how far into the level the run has actually got -- the deepest point
-    // a replay reached, so it only ever grows and it is the same yardstick as the game's own
-    // percentage. `search` is how much of the current search is left. The old single bar was the
-    // frontier leader's x over the level, which reached 100% without the search ending (getting
-    // to the end of the level is not the same as proving a route through it) and walked backwards
-    // whenever the frontier was pruned or a tail started from a re-anchor further back.
+    // The caption describes the current pass. Only the session bar reports a percentage.
     if (showingSolve() && g_cfg.dpSolve) {
-        const dpbridge::SolveProgress pr = dpbridge::progress();
-        const double lvl = (len > 1.f) ? (double)len : 0.0;
-        char b[480];
-        int n = snprintf(b, sizeof(b), "iter %d   %s   %llds\n%s",
-                         g_hudIter, g_hudPhase.empty() ? "starting" : g_hudPhase.c_str(),
-                         (long long)sec, coinLine);
-        char detail[192];
-        snprintf(detail, sizeof(detail), "best x %.0f / %.0f",
-                 (double)g_hudVerifiedX, lvl);
-        n += barLine(b + n, sizeof(b) - n, "level ", (double)g_hudVerifiedX, lvl, detail);
-        if (pr.running) {
-            // Ticks, not x: the span is exactly the work the search will do, so the bar is
-            // monotone and 100% coincides with the search ending. The frontier's x is still
-            // shown, as a number, because that is where the plan being built has reached
-            snprintf(detail, sizeof(detail), "tick %lld / %lld   x %.0f   states %zu",
-                     pr.tick, pr.horizon, pr.x, pr.alive);
-            n += barLine(b + n, sizeof(b) - n, "search",
-                         (double)(pr.tick - pr.from), (double)(pr.horizon - pr.from), detail);
-            // barLine ends its line with a newline and this is the last line: the "now" branch below has none, and
-            // geode::Label measures a trailing newline as one more (empty) line, so the label was a line taller
-            // while a search ran and everything under it -- the bars, the speed, the keys -- sat ~35 px lower than
-            // between searches. The text now has the same number of lines in both.
-            if (n > 0 && b[n - 1] == '\n') b[--n] = 0;
-        } else {
-            snprintf(b + n, sizeof(b) - n, "now    x %.0f  (%.1f%%)   anchor t=%lld x=%.0f",
-                     (double)px, lvl > 0.0 ? px / lvl * 100.0 : 0.0,
-                     (long long)g_hudAnchorT, (double)g_hudAnchorX);
+        std::string activity;
+        double elapsed = 0.;
+        if (g_sessionOver) activity = g_hudPhase.empty() ? "Stopped" : g_hudPhase;
+        else if (dpsolve::g_recordAttempt) activity = "Reading level";
+        else if (dpbridge::progress().running) activity = "Finding a route";
+        else if (secsolve::g_active || g_secSearching) activity = "Searching section";
+        else if (!phase::current(activity, elapsed)) {
+            if (g_paused) activity = "Paused";
+            else if (dpsolve::g_running.load()) activity = "Finding a route";
+            else activity = g_hudPhase.empty() ? "Starting" : g_hudPhase;
         }
+        char b[384];
+        snprintf(b, sizeof(b), "%s%s   %llds", coinLine, activity.c_str(), (long long)sec);
         hud->setString(b);
         return;
     }
@@ -444,7 +406,7 @@ inline void updateOverlays(cocos2d::CCNode* gameLayer) {
                                  show && showingSolve(), cur);
     fillSessionHud(session);
     overlayAdvance(session, cur);
-    //    ...and its two drawn bars, as the next row of the column (progress_bars.hpp)
+    //    The session bar stays in place across search and replay passes.
     progressbars::updateBars(parent, show, cur.y);
     // 3. the keys, the current speed and whether time is stopped. Only while the mod is
     //    driving: during ordinary play these keys do nothing, and a legend for them on screen

@@ -17,6 +17,32 @@
 
 using namespace p1;
 
+// In Burst and with the playfield visible, GD also draws an attempt counter
+// that rewinds on every reset. Hide it only for the draw that has our bar.
+// Leave the player's visibility preferences and GD's percentage untouched.
+namespace {
+struct AttemptBarGuard {
+    geode::Ref<cocos2d::CCNode> hidden[3];
+    explicit AttemptBarGuard(GJBaseGameLayer* layer) {
+        if (!botDriving() || !g_uiSession || !layer->getParent()) return;
+        auto* bar = layer->getParent()->getChildByTag(progressbars::BAR_TAG);
+        if (!bar || !bar->isVisible()) return;
+        auto* pl = PlayLayer::get();
+        if (!pl || pl != layer) return;
+        cocos2d::CCNode* nodes[] = {pl->m_progressBar, pl->m_progressFill, pl->m_percentageLabel};
+        for (int i = 0; i < 3; ++i) {
+            if (nodes[i] && nodes[i]->isVisible()) {
+                hidden[i] = nodes[i];
+                nodes[i]->setVisible(false);
+            }
+        }
+    }
+    ~AttemptBarGuard() {
+        for (auto& node : hidden) if (node.data()) node->setVisible(true);
+    }
+};
+}
+
 // cfg cpcarryparts: the carry gate asks whether the screen is off (cp_flight.hpp gateMask)
 static const bool s_cpScreenOffSet = (cpflight::g_screenOff = &visibilityPassOff, true);
 
@@ -2249,7 +2275,10 @@ class $modify(GJBaseGameLayer) {
         const bool seekCounts = itermap::seeking();
         const auto t0 = seekCounts ? std::chrono::steady_clock::now()
                                    : std::chrono::steady_clock::time_point{};
-        safeVisit();
+        {
+            AttemptBarGuard guard(this);
+            safeVisit();
+        }
         if (seekCounts)
             itermap::g_seekDrawMs += std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - t0).count();
@@ -5600,6 +5629,14 @@ class $modify(GJBaseGameLayer) {
                             needWake = true;
                             continue;
                         }
+                    }
+                    if (g_uiSession && g_cfg.dpSolve && !g_gameFrame && !p->m_isGoingLeft &&
+                        !p->m_isSideways && !m_gameState.m_isDualMode &&
+                        dpsolve::g_layoutRoute.violation(g_nodes[ni].x, px, py, modeIdx(p))) {
+                        ++layDead;
+                        deadMaxX = std::max(deadMaxX, px);
+                        needWake = true;
+                        continue;
                     }
                     // deadband: a branch passing through the band in a forbidden mode is
                     // treated as dead (see the note on secsolve::g_secBands). Placed before

@@ -1,4 +1,5 @@
 #include <dapath/detour.hpp>
+#include <dapath/main_route.hpp>
 
 #include <cassert>
 #include <cstdio>
@@ -103,7 +104,45 @@ void discontinuities() {
 }
 } // namespace
 
+static void mainRoute() {
+    using dapath::MainRoute;
+    using dapath::RouteObject;
+    const auto route = MainRoute::build({
+        {6, 1200, 105, 34, 86}, {5, 600, 195, 34, 86}
+    });
+    assert(route.rules().size() == 2);
+    assert(!route.violation(600, 602, 105, 0)); // late contact is still possible
+    assert(route.violation(647, 649, 105, 0));
+    assert(!route.violation(647, 649, 170, 1));
+    assert(route.violation(1246, 1248, 105, 1));
+    assert(!route.violation(1246, 1248, 105, 0));
+    assert(!route.violation(640, 810, 105, 0)); // teleport
+    assert(!route.violation(650, 647, 105, 0)); // reverse
+    for (int i = 0; i < 100; ++i)
+        assert(route.violation(647, 649, 105, 0)); // no retry threshold
+
+    const auto ambiguous = MainRoute::build({
+        {5, 200, 195, 34, 86}, {26, 202, 105, 34, 86},
+        {5, 400, 195, 34, 86, false}, {6, 650, 1005, 34, 86},
+        {19, 810, 135, 86, 34}
+    });
+    assert(ambiguous.rules().empty());
+    std::vector<RouteObject> blocks;
+    for (int x = 120; x < 930; x += 30) {
+        blocks.push_back({0, double(x), 105, 30, 30});
+        blocks.push_back({2, double(x), 300, 10, 15});
+    }
+    const auto corridor = MainRoute::build(blocks);
+    assert(!corridor.rules().empty());
+    for (const auto& c : corridor.rules()) {
+        assert(corridor.violation(c.x-1, c.x, 720, 1));
+        assert(corridor.violation(c.x-1, c.x, -290, 4));
+        assert(!corridor.violation(c.x-1, c.x, 210, 4));
+    }
+}
+
 int main() {
+    mainRoute();
     missedPortals();
     recentMiss();
     laneSweep();

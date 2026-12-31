@@ -1674,6 +1674,17 @@ class $modify(PlayLayer) {
                     return;
                 }
             }
+            // Validate the live route before accepting a checkpoint, comparing
+            // timing edits, filing a replay or completing the progress bar.
+            if (g_uiSession && g_cfg.dpSolve && !g_dpShowSolution) {
+                const long long miss = dpsolve::firstRouteMiss(g_tick);
+                if (miss > 0) {
+                    writeResult("pathfind: refused shortcut at tick " + std::to_string(miss));
+                    g_verdict = AttemptVerdict{AttemptEnd::RefusedClear, g_attempt, (long long)g_tick};
+                    dpsolve::onDeath(miss, anchors::g_live[miss].x);
+                    return;
+                }
+            }
             // A checkpoint flight (cfg `dpcheck`) can be what reached the end while a search is
             // still out. That is a real clear of the plan GD just flew, so it is filed like any
             // other below; the search in flight is abandoned (dpsolve::ckClearedDuringJob).
@@ -1699,6 +1710,10 @@ class $modify(PlayLayer) {
             if (g_cfg.dpSolve && !g_dpShowSolution) levelslice::onLevelCleared(g_tick);
             if (g_uiSession && g_cfg.dpSolve && !g_dpShowSolution)
                 dapath::game::classicClear(this, g_attemptPrelude > 0 && g_preludeHave);
+            if (g_cfg.dpSolve && !g_dpShowSolution) {
+                g_pathProgress.finish();
+                if (g_testUiMenu) writeResult("pathfind progress: 1000 verified");
+            }
             // A plan that has just been SEEN to clear the level is a solution; file it under
             // the name Replay mode looks for, so the next visit does not have to solve again.
             // Only here: a plan that has not cleared is not a solution, whatever else it is.

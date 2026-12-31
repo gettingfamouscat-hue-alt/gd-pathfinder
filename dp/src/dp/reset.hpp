@@ -527,6 +527,7 @@ inline void resetInvocationState() {
 
     // modifiers.hpp
     g_deadBands.clear();
+    g_mainRoute.clear();
     g_forceBoxes.clear();
     g_forceIdsPath.clear();
     g_forceFields.clear();

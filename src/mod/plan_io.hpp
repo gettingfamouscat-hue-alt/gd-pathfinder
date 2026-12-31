@@ -137,6 +137,7 @@ inline void resetSessionState() {
     // giveUp()'s "stopped at N%" reads the same field, so it reported that figure too.
     g_hudIter = 0;
     g_hudFixups = 0; g_hudFixupCap = 0;
+    g_pathProgress = {};
     g_hudVerifiedX = 0.f; g_hudAnchorX = 0.f;
     g_hudAnchorT = 0;
     g_hudPhase.clear();

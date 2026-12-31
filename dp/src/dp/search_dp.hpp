@@ -2794,6 +2794,15 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
             const int gridS = gridOf(s);
             return airPruned(s, model.edgeLocked(s, gridS, K.t), mustPressAt((long long)K.t)) && heldRingInReach(s);
         };
+        // A continuous forward step advances at most 12 px. Discard all
+        // distant gates once per group, outside the per-input worker loop.
+        const RouteWindow* firstGate = nullptr;
+        if (!g_mainRoute.empty() && !g_platformerMode && !gframe && !grev &&
+            gLo < g_mainRoute.back().x0 && gHi + 12. >= g_mainRoute.front().x0) {
+            const auto gate = std::upper_bound(g_mainRoute.begin(), g_mainRoute.end(), gLo,
+                [](double x, const RouteWindow& w) { return x < w.x0; });
+            if (gate != g_mainRoute.end() && gate->x0 <= gHi + 12.) firstGate = &*gate;
+        }
         auto stepKidAt = [&](size_t i, bool mayTwin) {
             const State& s = cur[gidx[i >> 1]];
             const int input = (int)(i & 1);
@@ -2879,6 +2888,19 @@ inline int searchLayers(E& e, const Rules& rules, SearchResult& out) {
             if (!dead && g_needGmodX >= 0.0 && (double)s.xAbs < g_needGmodX && (double)kid.s.xAbs >= g_needGmodX) {
                 const double gmNow = gravModOfCh(crossXOf((double)kid.s.xAbs, g_tpBack ? kid.s.tpBack : 0), g_gravTouch ? kid.s.gravTouch : 0, !g_rotQ.empty() ? (int)kid.s.rotChan : -1, kid.s.rev != 0, (uint32_t)kid.s.trig.word(0));
                 if ((std::fabs(gmNow - g_needGmodVal) < 0.005) == g_needGmodNot) DIE_AS(kDeathRule, "gmod/required", nullptr);
+            }
+            if (firstGate && !dead && !s.dual && !kid.s.dual && !kid.s.frame && !kid.s.rev &&
+                !kid.s.tpSkip && !kid.s.tpArrive && kid.s.tpTouch == s.tpTouch &&
+                kid.s.spiderJumpT != 0 && kid.s.xAbs > s.xAbs && double(kid.s.xAbs) - s.xAbs <= 12.) {
+                const auto* end = g_mainRoute.data() + g_mainRoute.size();
+                for (auto* gate = firstGate; gate != end && gate->x0 <= kid.s.xAbs; ++gate) {
+                    if (s.xAbs >= gate->x0 || kid.s.xAbs > gate->x1) continue;
+                    if ((gate->mode >= 0 && kid.s.mode != gate->mode) ||
+                        kid.s.y < gate->y0 || kid.s.y > gate->y1) {
+                        DIE_AS(kDeathRule, "mainroute", nullptr);
+                        break;
+                    }
+                }
             }
             // --deadband x0,x1[,mode[,y0,y1]] (modifiers.hpp): a box of WORLD coordinates the search must not be in -- the repair loop's phantom veto draws one around GD's dump state, and the wedge
             // hint ("crossed a mode portal in the wrong mode") forces the crossing with `--deadband x0,x1,<mode>`. The rule is the old tick's, as it stood at its removal:

@@ -31,6 +31,7 @@ namespace dapath::game {
     std::string verifiedSeed(int level, const std::string& settings, const std::string& path);
     bool playingFile();
     bool active();
+    void sampleBurstProgress(PlayLayer* layer);
     bool pending();
     void reset(PlayLayer* layer);
     void commands(GJBaseGameLayer* layer);

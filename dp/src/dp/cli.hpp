@@ -1975,6 +1975,20 @@ inline int cliMainOnce(int argc, char** argv) {
         // are stepped and keyed; never feeds anything back into the search.
         if (!std::strcmp(argv[i], "--clearprobe")) g_clearProbe = true;
         if (!std::strcmp(argv[i], "--natural")) g_naturalTiming = true;
+        if (!std::strcmp(argv[i], "--mainroute")) {
+            RouteWindow gate{};
+            char tail;
+            if (i + 1 >= argc || std::sscanf(argv[i + 1], "%lf,%lf,%d,%lf,%lf%c",
+                &gate.x0, &gate.x1, &gate.mode, &gate.y0, &gate.y1, &tail) != 5 ||
+                !std::isfinite(gate.x0) || !std::isfinite(gate.x1) ||
+                !std::isfinite(gate.y0) || !std::isfinite(gate.y1) ||
+                gate.x1 <= gate.x0 || gate.y1 < gate.y0 || gate.mode < -1 || gate.mode > 7 ||
+                (!g_mainRoute.empty() && gate.x0 < g_mainRoute.back().x1)) {
+                std::printf("--mainroute requires ordered, nonoverlapping x0,x1,mode,y0,y1 windows\n");
+                return 2;
+            }
+            g_mainRoute.push_back(gate);
+        }
         if (!std::strcmp(argv[i], "--tptrigjumpnext")) g_tpTrigJumpNext = true;   // a crossing Teleport trigger that moves x forward leaves its crossings to the next tick, as the orb's does (shadow_step.hpp; default off)
         if (!std::strcmp(argv[i], "--rotchanwide")) g_rotChanWide = true;   // swarm channels above 15 (frames.hpp rotSlotOf; default off)
         if (!std::strcmp(argv[i], "--objchangate")) gdcol::g_objChanGate = true;   // an object whose swarm channel (+0x700) differs from the layer's (+0x33c) is not touched (collide.hpp collisionCheckObjects; default off)

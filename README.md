@@ -16,6 +16,10 @@ Clicking or holding **Play** always goes straight to the game's normal level lau
 
 Start outside practice mode with other bots and noclip turned off. If you have GD Solver installed separately, disable it first. Both mods hook the same game functions.
 
+On forward sections, DaPath checks for skipped mode portals and routes far above or below the obstacles. A flagged route stays blocked even if the search runs out of attempts. These checks use the level layout. They can miss a hidden shortcut or reject a valid alternate route. They leave ambiguous portal choices, teleports, reversed or rotated movement, dual gameplay and platformer levels to the game.
+
+The Pathfind bar estimates progress across the whole search. It keeps its furthest point through retries and reaches 100% only when the game confirms a clear.
+
 ### FPS, TPS and input settings
 
 Pathfind reads the frame interval and physics rate when you start a run. It leaves your FPS cap, VSync, Click Between Frames (CBF), Click Between Steps (CBS) and Click on Steps settings alone. Leave **Bypass FPS** and **Bypass TPS** at zero for automatic detection. If another mod hides its target, enter that rate in the matching DaPath field. These fields only tell DaPath how to time a run.

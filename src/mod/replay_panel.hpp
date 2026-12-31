@@ -1208,13 +1208,5 @@ inline void toggle() {
     say(modeName());
 }
 
-// How far in x the model's deepest plan gets, or -1 when there is none (or it ends in a turned gameplay frame, where x is not
-// the way along the level): the level bar draws the part of it past the verified point in the plan's colour.
-inline double unconfirmedX() {
-    const auto g = deepestPlan();
-    if (!g || g->f.empty() || g->f.back().gframe != 0) return -1.0;
-    return (double)g->endX();
-}
-
 }  // namespace replaypanel
 }  // namespace p1

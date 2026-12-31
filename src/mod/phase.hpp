@@ -1,12 +1,8 @@
 #pragma once
 // What the solve loop is doing right now, by name, and how long each stretch took.
 //
-// The second HUD bar (progress_bars.hpp) only knows four measurable states -- the dp search, a
-// recording pass, a section search, a flight. Everything else the loop does (installing a plan,
-// resetting, replaying through the model, the fixup recorder...) used to show nothing, and a
-// stretch of ten seconds looked like a hang. A phase is a name plus the time it began; the HUD
-// prints it when none of the four applies, and a stretch that took a second or more is written to
-// result.txt as one line:
+// While the search is between measurable steps, the HUD names the current
+// operation. Phases lasting at least a second are also logged to result.txt.
 //
 //     phase: <name> <ms> ms (t=<tick>, iter <n>)
 //
