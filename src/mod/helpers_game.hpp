@@ -214,7 +214,12 @@ inline void hushVolumes() {
     auto* fe = FMODAudioEngine::sharedEngine();
     if (!fe) return;
     if (g_savedMusicVol < 0.f) g_savedMusicVol = fe->getBackgroundMusicVolume();
+#ifdef GEODE_IS_MACOS
+    // The 2.2091 bindings expose the SFX field but no arm64 getter.
+    if (g_savedSfxVol < 0.f) g_savedSfxVol = fe->m_sfxVolume;
+#else
     if (g_savedSfxVol < 0.f) g_savedSfxVol = fe->getEffectsVolume();
+#endif
     fe->setBackgroundMusicVolume(0.f);
     fe->setEffectsVolume(0.f);
 }

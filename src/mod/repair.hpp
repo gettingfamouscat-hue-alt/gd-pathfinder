@@ -533,7 +533,11 @@ inline void record(GJBaseGameLayer* l, long long t) {
     // updateJump's clamp gate reads (0x38ca9f: cmp [player+0x952],0), pinned
     // to 2.2081 like every other raw offset here.
     r.boost = *(reinterpret_cast<uint8_t const*>(p) + gdoff::kPlayerAccelerating) ? 1 : 0;
+#ifdef GEODE_IS_MACOS
+    if (g_cfg.histRng) r.rng32 = static_cast<int32_t>(GameToolbox::getfast_srand());
+#else
     if (g_cfg.histRng) r.rng32 = (int)(int32_t)(uint32_t)(*reinterpret_cast<const long long*>(reinterpret_cast<const unsigned char*>(geode::base::get()) + gdoff::kSeedTriggerRva) & 0xffffffffLL);   // cfg histrng: the trigger LCG now (observation: nothing is called)
+#endif
     if (g_cfg.everPayload) { g_enhTick = t; scanActivated(l); r.everN = (int)g_everLive.size(); }   // cfg everpayload: the activated objects so far (see AnchorRow::everN)
     r.ctrlOff = p->m_controlsDisabled ? 1 : 0;
     r.ctrlOff2 = (r.dual && l->m_player2) ? (l->m_player2->m_controlsDisabled ? 1 : 0) : -1;

@@ -18,7 +18,7 @@
 namespace p1 {
 namespace sliceuid {
 
-#if !defined(GEODE_IS_WINDOWS)
+#if defined(GEODE_IS_ANDROID64)
 // android64 has no exe_guard: the library is checked by its code. The first words of GameObject::assignUniqueID, resetMID and objectFromVector of the
 // 2.2091 libcocos2dcpp.so (the one the offsets were measured on) must stand at their addresses, or the two globals are not touched and the hook is not made
 // (slicedrop stays off, the copy keeps its placeholders, one log line says why). The words are the instructions that load / store the counter, so a build
@@ -44,6 +44,12 @@ inline bool androidCodeOk() {
 #endif
 
 // The counter, or null where this build does not know it.
+#ifdef GEODE_IS_MACOS
+// No supported API for rewinding object IDs on macOS. Preserve the full
+// object list in a slice instead of dropping decorations and renumbering.
+inline int* counter() { return nullptr; }
+inline std::uint32_t* seed() { return nullptr; }
+#else
 inline int* counter() {
     if (gdoff::kGlobalUidCounter == 0) return nullptr;
 #if defined(GEODE_IS_WINDOWS)
@@ -64,11 +70,16 @@ inline std::uint32_t* seed() {
 #endif
     return reinterpret_cast<std::uint32_t*>(geode::base::get() + gdoff::kGlobalObjSeed);   // android: the low half of a 64-bit global (little endian)
 }
+#endif
 inline std::uint32_t seedStep(std::uint32_t s) { return s * 0x343fdu + 0x269ec3u; }
 
 // The int the game stores beside the uid (+0x34 of the object, the same counter value: assignUniqueID writes both, on android64 too: 0x76da84).
 inline int companionOfUid(GameObject* o) {
+#ifdef GEODE_IS_MACOS
+    return o->getTag();
+#else
     return *reinterpret_cast<int*>(reinterpret_cast<char*>(o) + 0x34);
+#endif
 }
 
 // Does `value` look like the counter of a level whose objects' highest uid is `maxUid`? The game has numbered the objects (all of them are in the

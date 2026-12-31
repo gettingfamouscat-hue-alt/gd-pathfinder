@@ -932,7 +932,7 @@ inline bool windowsOnlyDiagnosticKey(const std::string& key) {
     static const char* const kKeys[] = {"ctupd", "ctraw", "btraw", "rectcache", "hwwatch"};
     for (const char* k : kKeys)
         if (key == k) {
-            geode::log::warn("cfg {} is a diagnostic of the Windows build and is ignored on Android", key);
+            geode::log::warn("cfg {} is a Windows diagnostic and is ignored on this platform", key);
             return true;
         }
     return false;

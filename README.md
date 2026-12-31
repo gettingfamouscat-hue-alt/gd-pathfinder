@@ -1,12 +1,14 @@
 # DaPath
 
-DaPath finds routes through Geometry Dash levels and saves successful runs as `.gdr2` replays. It runs locally on Windows x64 with **Geometry Dash 2.2091** and **Geode 6.1**.
+DaPath finds routes through Geometry Dash levels and saves successful runs as `.gdr2` replays. The release supports **Geometry Dash 2.2091** with **Geode 6.1** on Windows x64 and Apple Silicon Macs (M1 or newer, macOS 13.3+).
 
 ## First run
 
-1. Download `damia.dapath.geode` from the [latest release](https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest), copy it into `Geometry Dash\geode\mods` and restart the game.
+1. Quit Geometry Dash and download [damia.dapath.geode](https://github.com/gettingfamouscat-hue-alt/gd-pathfinder/releases/latest/download/damia.dapath.geode). Both platforms use the same file. Keep the package zipped and replace any older copy.
+   - **Mac** — In Steam, browse Geometry Dash's local files. In Finder, right-click `Geometry Dash.app` and choose **Show Package Contents**. Copy the file into `Contents/geode/mods`. Start the game in native Apple Silicon mode. Intel Macs and Rosetta are unsupported.
+   - **Windows** — Copy the file into `Geometry Dash\geode\mods`.
 2. Open a level. Click **Play** to play it yourself or the blue **Pathfind** button to start a search. On main levels, Pathfind sits at the top. On downloaded and editor levels, it's next to the back arrow.
-3. After a clear, **Shift-click Pathfind** to watch the replay or **Ctrl-click Pathfind** to open the folder.
+3. After a clear, **Shift-click Pathfind** to watch the replay. **Command-click Pathfind** on Mac or **Ctrl-click Pathfind** on Windows opens the replay folder.
 
 Clicking or holding **Play** always goes straight to the game's normal level launch. Geometry Dash may still ask about missing songs or high object counts.
 
@@ -16,9 +18,9 @@ Start outside practice mode with other bots and noclip turned off. If you have G
 
 Pathfind reads the frame interval and physics rate when you start a run. It leaves your FPS cap, VSync, Click Between Frames (CBF), Click Between Steps (CBS) and Click on Steps settings alone. Leave **Bypass FPS** and **Bypass TPS** at zero for automatic detection. If another mod hides its target, enter that rate in the matching DaPath field. These fields only tell DaPath how to time a run.
 
-Restart Pathfind after changing timing. The Geode log shows the detected rates on the `timing:` line. Play a saved route with the same timing settings. With CBF Physics Bypass, trials use real frame times and skip the accelerated loop and automatic single-step section search. The classic model is tuned for 240 TPS, so other rates can require more attempts or fail to solve.
+On Mac, DaPath reads the frame interval and CBF settings. Other physics overrides need a matching **Bypass TPS** value if they change the standard 240 TPS. Restart Pathfind after changing timing. The Geode log shows the selected rates on the `timing:` line. Play a saved route with the same timing settings. With CBF Physics Bypass, trials use real frame times and skip the accelerated loop and automatic single-step section search. The classic model is tuned for 240 TPS, so other rates can require more attempts or fail to solve.
 
-The playfield can go dark while DaPath works. **F5** toggles rendering during a classic solve. **F2** pauses or resumes, and **F9** returns to the level screen.
+The playfield can go dark while DaPath works. **F5** toggles rendering during a classic solve. **F2** pauses or resumes, and **F9** returns to the level screen. On Mac keyboards, hold **Fn** if the keys control brightness or media.
 
 ## Picking a mode
 
@@ -44,9 +46,8 @@ Burst defaults to 1,500 attempts and a maximum of 10,000 presses per second. Set
 
 ## Replay files
 
-```text
-%LOCALAPPDATA%\GeometryDash\geode\mods\damia.dapath\replays
-```
+- **Mac** — `~/Library/Application Support/GeometryDash/geode/mods/damia.dapath/replays`
+- **Windows** — `%LOCALAPPDATA%\GeometryDash\geode\mods\damia.dapath\replays`
 
 A file might be called `DaPath-My-Level-12345.gdr2`. A second clear gets a numbered suffix. Changing the settings leaves existing files alone, so start a fresh solve to get a different route.
 
@@ -55,6 +56,12 @@ DaPath marks automated runs as tool-assisted and blocks game records. It only ex
 If a replay goes out of sync, check the level revision, physics rate and other mods first. Random triggers and some two-player mechanics can also change the outcome. An editor level without a stable ID may lose its link to an older plan.
 
 ## Building from source
+
+### Apple Silicon
+
+Use a native arm64 shell with Xcode command line tools, Git, Python 3, CMake 3.25+ and Ninja. Run `bash scripts/build-mac.sh`. The script fetches the pinned SDK, bindings and CLI, runs the tests and verifies the architecture and signature of the library in `build-mac/damia.dapath.geode`. This local build contains only the Mac library.
+
+### Windows
 
 Use PowerShell 7.3 or newer with Git, CMake 3.25+, the Visual Studio 2022 C++ build tools and the Windows SDK. Install Python to include the course tests.
 

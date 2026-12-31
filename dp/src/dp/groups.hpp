@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <memory>
 
 namespace dp {
@@ -26,7 +27,13 @@ namespace dp {
 // So the driver records again on every GD replay of its own plan, and that
 // recording wins wherever it reaches (its last tick). Beyond that the bootstrap
 // fills in, and beyond THAT every object holds its last known rect.
+// Cached parses and overlays must visit objects in the same order as a
+// fresh parse. Copying a libc++ unordered_map can reorder its buckets.
+#ifdef _LIBCPP_VERSION
+using GroupTimeline = std::map<int, std::vector<DynSample>>;
+#else
 using GroupTimeline = std::unordered_map<int, std::vector<DynSample>>;
+#endif
 
 // A file's bytes, read in one go. The in-process caches (here, triggers.hpp and cli.hpp) reuse a
 // parse only when the file holds the same bytes as the one it came from, and read the file on every
@@ -71,7 +78,7 @@ inline std::unordered_map<int, uint8_t> g_groupInit;
 // Cold rule: the recording is this same run's own no-death pass (startBootstrapRecord), not a previous run's.
 inline bool g_bootAuto = true;
 inline std::vector<std::string> g_groupAutoPaths;
-inline std::vector<const std::unordered_map<int, std::vector<DynSample>>*> g_groupAutoTL;
+inline std::vector<const GroupTimeline*> g_groupAutoTL;
 
 // sscanf's %d and %f, one field at a time, on a recording held in memory. The reader was
 // getline + sscanf("%d,%d,%f,%f,%f,%f,%d,%f,%d"), and on a custom level's 1.5M-row recording that

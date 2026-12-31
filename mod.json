@@ -1,11 +1,12 @@
 {
   "geode": "6.1.0",
   "gd": {
-    "win": "2.2091"
+    "win": "2.2091",
+    "mac": "2.2091"
   },
   "id": "damia.dapath",
   "name": "DaPath",
-  "version": "v1.0.7",
+  "version": "v1.0.8",
   "developers": [
     "damia",
     "gdsolver contributors"

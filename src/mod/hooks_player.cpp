@@ -1,5 +1,6 @@
 // EnhancedGameObject (pad trace) and PlayerObject hooks: state dump, physics tracing.
 #include "mod/gd_raw.hpp"
+#include "mod/gd_compat.hpp"
 #include "mod/playlayer_helpers.hpp"
 #include "mod/swift.hpp"
 #include "dapath.hpp"
@@ -221,7 +222,7 @@ struct BtScope {
     std::string pre;
     BtScope(PlayerObject* player, int f, int a) : p(player), fn(f), arg(a) {
         auto* l = GJBaseGameLayer::get();
-        on = l && g_cfg.btRawT1 >= g_cfg.btRawT0 && g_started && !g_sessionOver && !secsolve::g_active
+        on = gdcompat::kWindowsTraceLayout && l && g_cfg.btRawT1 >= g_cfg.btRawT0 && g_started && !g_sessionOver && !secsolve::g_active
              && (long long)g_tick >= g_cfg.btRawT0 && (long long)g_tick <= g_cfg.btRawT1
              && (p == l->m_player1 || (g_cfg.btRawP2 && p == l->m_player2));
         if (on) { preIdle = btRingsIdle(p); pre = btRawSnapshot(p); }
@@ -333,7 +334,7 @@ class $modify(PlayerObject) {
         if (isP1) pressLine("update-in");
         // cfg `ctupd=t0,t1`: the player's bytes [0, 0xc80) in hex at the entry and at the exit of PlayerObject::update (ctupd.csv), for porting the update phase as a pure
         // function of the image and dt. Read-only: nothing here writes the player.
-        const bool rawUpd = g_cfg.ctUpdT1 >= g_cfg.ctUpdT0 && g_started && !g_sessionOver && !secsolve::g_active
+        const bool rawUpd = gdcompat::kWindowsTraceLayout && g_cfg.ctUpdT1 >= g_cfg.ctUpdT0 && g_started && !g_sessionOver && !secsolve::g_active
                             && (long long)g_tick >= g_cfg.ctUpdT0 && (long long)g_tick <= g_cfg.ctUpdT1
                             && l && (this == l->m_player1 || (g_cfg.ctRawP2 && this == l->m_player2));
         std::string updPre;

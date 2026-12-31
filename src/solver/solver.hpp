@@ -12,6 +12,21 @@
 
 namespace solver {
 
+// Some 2.2091 trigger classes have no exported typeinfo on Apple Silicon.
+// Geode compares Itanium type names while walking the object's base classes.
+// Use the generated class name for the destination, including its length.
+template <class T>
+inline T* triggerCast(GameObject* object) {
+#ifdef GEODE_IS_ARM_MAC
+    static_assert(std::is_base_of_v<EffectGameObject, T>);
+    static const std::string name = std::to_string(std::char_traits<char>::length(T::CLASS_NAME)) + T::CLASS_NAME;
+    const geode::cast::ClassTypeinfoType target{nullptr, name.c_str()};
+    return static_cast<T*>(geode::cast::typeinfoCastInternal(object, nullptr, &target, 0));
+#else
+    return geode::cast::typeinfo_cast<T*>(object);
+#endif
+}
+
 // A text sink with the formatting of a default-constructed std::ostream, for the level dumps (writeObjRects
 // below): ints in decimal, floats and doubles as `%g` with six significant digits (the stream's default,
 // which std::to_chars with chars_format::general and precision 6 is specified to give), bool as 0 / 1. The
@@ -329,7 +344,7 @@ inline bool holdingAt(const std::vector<InputCmd>& plan, long long t) {
 // mod solves' and 'the level the CLI solves' the same object.
 // 0 for everything that is not a force block, which is what leveldp reads it as.
 inline float forceOf(GameObject* obj) {
-    auto* fb = geode::cast::typeinfo_cast<ForceBlockGameObject*>(obj);
+    auto* fb = triggerCast<ForceBlockGameObject>(obj);
     return fb ? fb->m_force : 0.f;
 }
 
@@ -856,7 +871,7 @@ inline void writeStopDump(GJBaseGameLayer* l) {
         if (!e) continue;
         mf << obj->m_uniqueID << "," << (e->m_isMultiTriggered ? 1 : 0) << "," << (e->m_isSpawnTriggered ? 1 : 0) << "," << (e->m_isTouchTriggered ? 1 : 0) << "\n";
         if (obj->m_objectID >= 3006 && obj->m_objectID <= 3015)
-            if (auto* ee = geode::cast::typeinfo_cast<EnterEffectObject*>(obj)) af << obj->m_uniqueID << "," << obj->m_objectID << "," << ee->m_effectID << "," << (ee->m_useEffectID ? 1 : 0) << "\n";
+            if (auto* ee = triggerCast<EnterEffectObject>(obj)) af << obj->m_uniqueID << "," << obj->m_objectID << "," << ee->m_effectID << "," << (ee->m_useEffectID ? 1 : 0) << "\n";
         const bool stop = obj->m_objectID == 1616;
         if (!stop && e->m_controlID == 0) continue;
         int mode = -1;
@@ -987,7 +1002,7 @@ inline void writeTrigExt(GJBaseGameLayer* l, bool coll = false) {
            << e->m_targetGroupID << "," << e->m_centerGroupID << "," << (e->m_targetPlayer1 ? 1 : 0) << "," << (e->m_targetPlayer2 ? 1 : 0) << ",";
         const int ga = e->m_targetModCenterID > 0 ? e->m_targetModCenterID : e->m_targetGroupID;
         tf << (e->m_useMoveTarget ? mainObj(ga) : 0) << "," << mainObj(e->m_centerGroupID) << "," << e->m_itemID << "," << e->m_itemID2 << ",";
-        if (auto* it = geode::cast::typeinfo_cast<ItemTriggerGameObject*>(obj))
+        if (auto* it = triggerCast<ItemTriggerGameObject>(obj))
             tf << it->m_item1Mode << "," << it->m_item2Mode << "," << it->m_targetItemMode << "," << it->m_mod1 << "," << it->m_mod2 << "," << it->m_resultType1 << ","
                << it->m_resultType2 << "," << it->m_resultType3 << "," << it->m_tolerance << "," << it->m_roundType1 << "," << it->m_roundType2 << "," << it->m_signType1 << ","
                << it->m_signType2 << ",";
@@ -995,7 +1010,7 @@ inline void writeTrigExt(GJBaseGameLayer* l, bool coll = false) {
             tf << "-1,-1,-1,0,0,-1,-1,-1,0,-1,-1,-1,-1,";
         tf << (e->m_activateGroup ? 1 : 0) << ",";
         {   // the Item trigger's words at +0x740 .. +0x770 as the game stores them (hex), so the bindings' member names can be checked against the offsets the game's own code reads (activateItemCompareTrigger 0x33d310)
-            if (geode::cast::typeinfo_cast<ItemTriggerGameObject*>(obj) || obj->m_objectID == 3022 || obj->m_objectID == 1817) {   // (a Teleport trigger's words from +0x740 to +0x7a0 too: GJBaseGameLayer::teleportPlayer 0x315f20 reads +0x748 (the exit object), +0x754, +0x759, +0x75c, +0x771/2, +0x774, +0x779..b)
+            if (triggerCast<ItemTriggerGameObject>(obj) || obj->m_objectID == 3022 || obj->m_objectID == 1817) {   // (a Teleport trigger's words from +0x740 to +0x7a0 too: GJBaseGameLayer::teleportPlayer 0x315f20 reads +0x748 (the exit object), +0x754, +0x759, +0x75c, +0x771/2, +0x774, +0x779..b)
                 const char* b = reinterpret_cast<const char*>(obj);
                 char buf[16];
                 // a Pickup trigger (1817, CountTriggerGameObject::triggerObject 0x65c2b0) reads count +0x740, mode +0x744, override byte +0x749, factor float +0x74c; an Item Persist (3641, activatePersistentItemTrigger 0x33d730)
@@ -1009,7 +1024,7 @@ inline void writeTrigExt(GJBaseGameLayer* l, bool coll = false) {
         }
         // the Transform trigger's parameters (TransformTriggerGameObject, id 2067; named members): the object scale (properties 150 / 151), the skew (450 / 451), only-move (133), divide x / y (153 / 154), relative rotation (452),
         // relative scale (577); "-" on every other row. Appended at the end of the row, after itemraw: the earlier columns keep their places.
-        if (auto* tt = geode::cast::typeinfo_cast<TransformTriggerGameObject*>(obj))
+        if (auto* tt = triggerCast<TransformTriggerGameObject>(obj))
             tf << "," << tt->m_objectScaleX << "," << tt->m_objectScaleY << "," << tt->m_property450 << "," << tt->m_property451 << "," << (tt->m_onlyMove ? 1 : 0) << ","
                << (tt->m_divideX ? 1 : 0) << "," << (tt->m_divideY ? 1 : 0) << "," << (tt->m_relativeRotation ? 1 : 0) << "," << (tt->m_relativeScale ? 1 : 0);
         else
@@ -1018,7 +1033,7 @@ inline void writeTrigExt(GJBaseGameLayer* l, bool coll = false) {
         // last three is the second sort key of processAreaEffects' comparator is read off the order file; m_enterChannel 344, m_useEffectID 355) and every object's variance index (GameObject::m_varianceIndex, 0 = none); "-" where
         // the class has none. Appended after the Transform columns: the earlier columns keep their places.
         if (obj->m_objectID == 1347) tf << "," << e->m_followXMod << "," << e->m_followYMod; else tf << ",-,-";
-        if (auto* en = geode::cast::typeinfo_cast<EnterEffectObject*>(obj); en && obj->m_objectID >= 3006 && obj->m_objectID <= 3010)
+        if (auto* en = triggerCast<EnterEffectObject>(obj); en && obj->m_objectID >= 3006 && obj->m_objectID <= 3010)
             tf << "," << en->m_priority << "," << en->m_unk7d8 << "," << en->m_areaRange << "," << en->m_unk7fc << "," << en->m_enterChannel << "," << (en->m_useEffectID ? 1 : 0);
         else
             tf << ",-,-,-,-,-,-";
@@ -1032,7 +1047,7 @@ inline void writeTrigExt(GJBaseGameLayer* l, bool coll = false) {
                 af << "uid,id,cx,cy,target,effectid,useeffectid,dur,etype,erate,intype,inrate,inbuf,outtype,outrate,outbuf,raw5a0,raw740\n";
             }
             af << obj->m_uniqueID << "," << obj->m_objectID << "," << (tr.origin.x + tr.size.width * 0.5f) << "," << (tr.origin.y + tr.size.height * 0.5f) << "," << e->m_targetGroupID << ",";
-            if (auto* en = geode::cast::typeinfo_cast<EnterEffectObject*>(obj))
+            if (auto* en = triggerCast<EnterEffectObject>(obj))
                 af << en->m_effectID << "," << (en->m_useEffectID ? 1 : 0) << "," << e->m_duration << "," << (int)e->m_easingType << "," << e->m_easingRate << "," << (int)en->m_easingInType << ","
                    << en->m_easingInRate << "," << en->m_easingInBuffer << "," << (int)en->m_easingOutType << "," << en->m_easingOutRate << "," << en->m_easingOutBuffer << ",";
             else
@@ -1420,7 +1435,7 @@ inline void buildPois(GJBaseGameLayer* l, bool obbNoLatch = false, bool areaTarg
               "force,minforce,maxforce,relative,range,forceid\n";
         long long n = 0;
         for (auto* obj : CCArrayExt<GameObject*>(l->m_objects)) {
-            auto* fb = geode::cast::typeinfo_cast<ForceBlockGameObject*>(obj);
+            auto* fb = triggerCast<ForceBlockGameObject>(obj);
             if (!fb) continue;
             const auto p = fb->getPosition();
             const auto r = fb->getObjectRect();
@@ -1763,7 +1778,7 @@ inline void buildPois(GJBaseGameLayer* l, bool obbNoLatch = false, bool areaTarg
                    << (e->m_touchHoldMode ? 1 : 0) << ","
                    << (int)e->m_touchToggleMode << ","
                    << (e->m_isDualMode ? 1 : 0) << "," << cmode;
-                if (auto* it = geode::cast::typeinfo_cast<ItemTriggerGameObject*>(obj))
+                if (auto* it = triggerCast<ItemTriggerGameObject>(obj))
                     tf << "," << it->m_item1Mode << "," << it->m_item2Mode << ","
                        << it->m_targetItemMode << "," << it->m_mod1 << ","
                        << it->m_mod2 << "," << it->m_resultType1 << ","
@@ -1780,7 +1795,7 @@ inline void buildPois(GJBaseGameLayer* l, bool obbNoLatch = false, bool areaTarg
                    << (e->m_lockToCameraX ? 1 : 0) << "," << (e->m_lockToCameraY ? 1 : 0);
                 {
                     std::string evs, evx = "0:0";
-                    if (auto* ev = geode::cast::typeinfo_cast<EventLinkTrigger*>(obj)) {
+                    if (auto* ev = triggerCast<EventLinkTrigger>(obj)) {
                         for (const int id : ev->m_eventIDs) evs += (evs.empty() ? "" : ";") + std::to_string(id);
                         evx = std::to_string(ev->m_extraID) + ":" + std::to_string(ev->m_extraID2);
                     }
@@ -1811,7 +1826,7 @@ inline void buildPois(GJBaseGameLayer* l, bool obbNoLatch = false, bool areaTarg
                         if (m) ctr = m->m_uniqueID;
                     }
                     std::string advp = "-";
-                    if (auto* af = geode::cast::typeinfo_cast<AdvancedFollowTriggerObject*>(obj)) {
+                    if (auto* af = triggerCast<AdvancedFollowTriggerObject>(obj)) {
                         const LentGroups lent(obj, [](const std::string& s) { writeResult(s); });   // (GD reads ten words of m_groups: lend_groups.hpp)
                         const std::string ss = af->getSaveString(l);
                         advp.clear();
@@ -1935,7 +1950,7 @@ inline void buildPois(GJBaseGameLayer* l, bool obbNoLatch = false, bool areaTarg
                << e->m_spawnOrder << "," << (e->m_spawnOrdered ? 1 : 0) << ","
                << e->m_spawnXPosition << "," << e->m_targetGroupID << ","
                << (e->m_channelChanged ? 1 : 0) << ",";
-            if (auto* r = geode::cast::typeinfo_cast<RotateGameplayGameObject*>(obj))
+            if (auto* r = triggerCast<RotateGameplayGameObject>(obj))
                 rf << (r->m_changeChannel ? 1 : 0) << ","
                    << (r->m_channelOnly ? 1 : 0) << ","
                    << r->m_targetChannelID << "\n";
@@ -1962,7 +1977,7 @@ inline void buildPois(GJBaseGameLayer* l, bool obbNoLatch = false, bool areaTarg
         long long n = 0;
         for (auto* obj : CCArrayExt<GameObject*>(l->m_objects)) {
             if (!obj || obj->m_objectID < 3006 || obj->m_objectID > 3010) continue;
-            auto* e = geode::cast::typeinfo_cast<EnterEffectObject*>(obj);
+            auto* e = triggerCast<EnterEffectObject>(obj);
             if (!e) continue;
             auto tr = obj->getObjectRect();
             af << obj->m_uniqueID << "," << obj->m_objectID << ","

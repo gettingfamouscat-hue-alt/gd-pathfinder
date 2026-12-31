@@ -10,7 +10,7 @@
 
 add_library(gdsolver_dp INTERFACE)
 target_include_directories(gdsolver_dp INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_features(gdsolver_dp INTERFACE cxx_std_17)
+target_compile_features(gdsolver_dp INTERFACE cxx_std_20)
 
 # Keep the code generation identical to the historical standalone build
 # (GD-approx-physics: /W4 /permissive- /utf-8, Release = /O2 /Ob2 /DNDEBUG).
@@ -25,6 +25,10 @@ function(gdsolver_dp_options target)
             $<$<CONFIG:RelWithDebInfo>:/Ob2>)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -O2)
+        if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            # Keep the separate rounding of physics products and sums on arm64.
+            target_compile_options(${target} PRIVATE -ffp-contract=off)
+        endif()
     endif()
 endfunction()
 

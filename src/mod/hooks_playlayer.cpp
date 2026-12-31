@@ -255,6 +255,10 @@ class $modify(PlayLayer) {
         // cfg `rngfresh` (see g_rngFresh): the first level keeps the seeds it found and
         // saves them; every later level of the same game starts from those values again.
         if (g_rngFresh) {
+#ifdef GEODE_IS_MACOS
+            static const auto triggerSeed = GameToolbox::getfast_srand();
+            GameToolbox::fast_srand(triggerSeed);
+#else
             static bool saved = false;
             static long long seeds[3];
             static const uintptr_t kSeedRva[3] = {gdoff::kSeedTriggerRva, gdoff::kSeedVarIndexRva,
@@ -270,10 +274,12 @@ class $modify(PlayLayer) {
                      saved ? "restored" : "saved", seeds[0], seeds[1], seeds[2]);
             writeResult(b);
             saved = true;
+#endif
         }
         // cfg `rngfix` / `rngseed` (see g_rngFix): the seeds the level is built with. resetLevel
         // sets them again before every attempt.
         rngFixApply();
+#ifndef GEODE_IS_MACOS
         if (botDriving() && (g_rngFix || g_rngSeedSet)) {
             char b[128];
             snprintf(b, sizeof(b), "rngfix: GD's random seeds fixed on every attempt (ee0=%lld ef8=%lld%s)",
@@ -281,6 +287,7 @@ class $modify(PlayLayer) {
                      g_rngSeedSet ? ", from cfg rngseed" : "");
             writeResult(b);
         }
+#endif
         solver::g_levelFlagsWritten = false;   // the file on disk is another layer's until this one has been reset
         solver::g_layerWasReset = false;
         // `swaplevel`: how long the whole swap took, measured from the command to a layer
@@ -384,7 +391,13 @@ class $modify(PlayLayer) {
         g_quitDriving = gateSaves;
         g_quitProgress = gateTime;
         if (saveTestAtQuit) gate::savetest::run(true);
+#ifdef GEODE_IS_MACOS
+        gate::PlatformerBackup backup(gateSaves && m_isPlatformer ? m_level : nullptr);
+#endif
         PlayLayer::onQuit();
+#ifdef GEODE_IS_MACOS
+        backup.restore();
+#endif
         lap.lap("GD_onQuit");
         g_quitDriving = false;
         g_quitProgress = false;
@@ -1764,6 +1777,7 @@ class $modify(EndLevelLayer) {
     }
 };
 
+#if defined(GEODE_IS_WINDOWS) || defined(GEODE_IS_ANDROID64)
 // cfg slicedrop: the game's uid counter is set before each object a slice copy builds (level_slice.hpp dropBefore / dropAfter, mod/slice_uid.hpp). The
 // call is on GameObject::objectFromVector (0x19d1e0 on 2.2081), which PlayLayer::processCreateObjectsFromSetup makes once per string object, in string
 // order; the companions the game builds behind an object come after it, in addObject. With the option off the hook does nothing but call through.
@@ -1783,6 +1797,8 @@ GameObject* sliceDropBuild(std::vector<std::string>& propValues, std::vector<voi
     return r;
 }
 }  // namespace
+
+#endif
 
 #ifdef GEODE_IS_WINDOWS
 class $modify(SliceUidObject, GameObject) {

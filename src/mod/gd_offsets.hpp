@@ -106,8 +106,8 @@
 #elif defined(GEODE_IS_ANDROID64)
 #define GDOFF(win, win209, android64) (android64)
 #define GD_WIN_LITERAL(win, win209, android64) (android64)
-#else
-#error "gd_offsets.hpp: no raw offsets for this platform (Windows and android64 only)"
+#elif !defined(GEODE_IS_ARM_MAC)
+#error "DaPath supports Windows x64 and macOS arm64"
 #endif
 
 namespace gdoff {
@@ -123,7 +123,18 @@ inline constexpr std::size_t kGameState = offsetof(GJBaseGameLayer, m_gameState)
 // ---- GJBaseGameLayer (m_gameState is embedded at +0x1a8 on both) ----
 inline constexpr std::size_t kLayerCameraZoom = GDOFF_STATE(m_cameraZoom);        // m_gameState.m_cameraZoom
 inline constexpr std::size_t kLayerCameraOffsetY = GDOFF_STATE(m_cameraOffset) + offsetof(cocos2d::CCPoint, y);     // m_gameState.m_cameraOffset.y
-inline constexpr std::size_t kLayerUnkPoint17Y = GDOFF(0x23c, 0x23c, 0x23c);       // m_gameState.m_staticCameraActive.y (the bindings' name for the point the band code reads)
+#if defined(GEODE_IS_ARM_MAC)
+// Only access members described by the native bindings on Apple Silicon.
+inline constexpr std::size_t kLayerUnkPoint17Y = GDOFF_STATE(m_staticCameraActive) + offsetof(cocos2d::CCPoint, y);
+inline constexpr std::size_t kLayerGateMap = GDOFF_STATE(m_activatedObjectIDs);
+inline constexpr std::size_t kLayerCollisionBlockSectionSizes = offsetof(GJBaseGameLayer, m_collisionBlockSectionSizes);
+inline constexpr std::size_t kPlayerBallStake = offsetof(PlayerObject, m_isRotating);
+inline constexpr std::size_t kLayerLevelEndAnimStarted = offsetof(GJBaseGameLayer, m_levelEndAnimationStarted);
+inline constexpr std::size_t kLayerSectionSizeX = offsetof(GJBaseGameLayer, m_sectionXFactor);
+inline constexpr std::size_t kLayerSectionSizeY = offsetof(GJBaseGameLayer, m_sectionYFactor);
+#else
+inline constexpr std::size_t kLayerUnkPoint17Y = GDOFF(0x23c, 0x23c, 0x23c);
+#endif
 inline constexpr std::size_t kLayerUnkBool1 = GDOFF_STATE(m_dualStaticCamera);          // m_gameState.m_unkBool1
 inline constexpr std::size_t kLayerFreeMode = GDOFF_STATE(m_isFreeMode);          // m_gameState.m_isFreeMode
 inline constexpr std::size_t kLayerCurrentChannel = GDOFF_STATE(m_currentChannel);    // m_gameState.m_currentChannel
@@ -146,12 +157,16 @@ inline constexpr std::size_t kLayerShaderLayer = offsetof(GJBaseGameLayer, m_sha
 // read off the 2.209b decompilation (11-14). It is m_gameState.m_activatedObjectIDs in the 2.2091 bindings (gd_offsets_check.cpp holds it to that).
 // android64 (2.2091): state+0x2e8, not the Windows number -- GJGameState is 0x60 shorter before it there; the map's root is read by
 // GJBaseGameLayer::playerWasTouchingObject and playerTouchedTrigger at +0x498, and init / resetLevelVariables construct and clear it at +0x490.
+#if !defined(GEODE_IS_ARM_MAC)
 inline constexpr std::size_t kLayerGateMap = GDOFF(0x4f0, 0x4f0, 0x490);
+#endif
 inline constexpr std::size_t kLayerRandomSeed = offsetof(GJBaseGameLayer, m_randomSeed);      // m_randomSeed
 inline constexpr std::size_t kLayerNonEffectObjects = offsetof(GJBaseGameLayer, m_nonEffectObjects);       // m_nonEffectObjects
 inline constexpr std::size_t kLayerCollisionBlockSections = offsetof(GJBaseGameLayer, m_collisionBlockSections); // m_collisionBlockSections
 inline constexpr std::size_t kLayerNonEffectObjectsSizes = offsetof(GJBaseGameLayer, m_nonEffectObjectsSizes);  // m_nonEffectObjectsSizes
-inline constexpr std::size_t kLayerCollisionBlockSectionSizes = GDOFF(0x3670, GD209(0x37b0, 0x3770), 0x3510); // m_collisionBlockSectionSizes
+#if !defined(GEODE_IS_ARM_MAC)
+inline constexpr std::size_t kLayerCollisionBlockSectionSizes = GDOFF(0x3670, GD209(0x37b0, 0x3770), 0x3510);
+#endif
 inline constexpr std::size_t kLayerMaxGameplayY = offsetof(GJBaseGameLayer, m_maxGameplayY);    // m_maxGameplayY
 
 // ---- PlayerObject ----
@@ -172,7 +187,9 @@ inline constexpr std::size_t kPlayerRotationSpeed = offsetof(PlayerObject, m_rot
 // values follow m_rotationSpeed's shift and are checked against the dump's b728 column. The 2.2091 bindings call it m_isRotating (gd_offsets_check.cpp).
 // android64 (2.2091): runBallRotation raises it, stopRotation clears it, togglePlayerScale and updateRotation read it, and PlayerObject::
 // saveToCheckpoint / loadFromCheckpoint copy it.
+#if !defined(GEODE_IS_ARM_MAC)
 inline constexpr std::size_t kPlayerBallStake = GDOFF(0x728, 0x730, 0x6f8);
+#endif
 inline constexpr std::size_t kPlayerLastSpiderFlipTime = offsetof(PlayerObject, m_lastSpiderFlipTime); // m_lastSpiderFlipTime
 inline constexpr std::size_t kPlayerAccelerating = offsetof(PlayerObject, m_isAccelerating);       // m_isAccelerating
 inline constexpr std::size_t kPlayerCollidedBottomMaxY = offsetof(PlayerObject, m_collidedBottomMaxY); // m_collidedBottomMaxY
@@ -222,6 +239,7 @@ inline constexpr std::size_t kObjUniqueID = offsetof(GameObject, m_uniqueID);   
 // (2.2081 0x18de5b / 0x18de6c, 2.209 0x28880d, 2.209 hotfix 0x28ae7d) and GJBaseGameLayer's constructor-side reset (GameObject::resetMID) stores 10 into it
 // (0x206f5e / 0x30cebe). Found by the executable's own code in all three Windows builds. android64 (libcocos2dcpp.so 2.2091, from the library base): the int GameObject::
 // assignUniqueID loads, stores at +0x394 (m_uniqueID) and +0x34, and increments; GameObject::resetMID stores 10 into it; no other code touches it.
+#if !defined(GEODE_IS_ARM_MAC)
 inline constexpr std::size_t kGlobalUidCounter = GDOFF(0x6ba158, GD209(0x8f9470, 0x8fe470), 0x1548018);
 // RVA of the 32-bit seed commonSetup advances once per object it sets up (`seed = seed * 0x343fd + 0x269ec3`, MSVC's rand constants) to give each object a
 // number in 0..1900 (+0x3f4). The same global is read by one other function of the executable (GameObject's, 0x1906db on 2.2081). An object left out of a copy
@@ -234,6 +252,7 @@ inline constexpr std::size_t kGlobalObjSeed = GDOFF(0x6c2ee0, GD209(0x906fd8, 0x
 inline constexpr std::size_t kAndObjectFromVectorRva = 0x7807c4;
 inline constexpr std::size_t kAndAssignUniqueIdRva = 0x76da74;
 inline constexpr std::size_t kAndResetMidRva = 0x76da64;
+#endif
 inline constexpr std::size_t kObjVarianceIndex = offsetof(GameObject, m_varianceIndex);       // m_varianceIndex
 inline constexpr std::size_t kObjAreaStamp = offsetof(GameObject, m_unk4C8);           // m_unk4C8
 inline constexpr std::size_t kObjPassable = offsetof(GameObject, m_isPassable);            // m_isPassable
@@ -330,10 +349,12 @@ inline constexpr std::size_t kLevelPracticeAttempts = 0x6ac;
 //   kLayerLevelEndAnimStarted: PlayLayer::playEndAnimationToPos raises it, levelComplete / resetLevel / GJBaseGameLayer::resetLevelVariables write it,
 //     GJBaseGameLayer::update and PlayLayer::canPauseGame read it (hooks_gamelayer.cpp holds it to offsetof(PlayLayer, m_levelEndAnimationStarted)).
 //   kLayerSectionSizeX / Y: the floats updateObjectSection, addToSection and staticObjectsInRect divide a position by (m_sectionXFactor / m_sectionYFactor).
+#if !defined(GEODE_IS_ARM_MAC)
 inline constexpr std::size_t kPlayLayerEndLatch = GD_WIN_LITERAL(0x3878, GD209(0x3a68, 0x3a28), 0x3798);            // checkForEnd's latch byte (PlayLayer)
 inline constexpr std::size_t kLayerLevelEndAnimStarted = GD_WIN_LITERAL(0x3570, GD209(0x36b0, 0x3670), 0x3418);     // m_levelEndAnimationStarted
 inline constexpr std::size_t kLayerSectionSizeX = GD_WIN_LITERAL(0x36a0, GD209(0x37e0, 0x37a0), 0x3540);            // float, the section cell width cpfollowsection divides by
 inline constexpr std::size_t kLayerSectionSizeY = GD_WIN_LITERAL(0x36a4, GD209(0x37e4, 0x37a4), 0x3544);            // float, the cell height
+#endif
 #if defined(GEODE_IS_WINDOWS)
 // Windows only: the two sites that use these (the takeover's static_assert in hooks_gamelayer.cpp, the area position's vtable call in areaenv.hpp) are
 // compiled on Windows alone -- Android names the member (m_pendingCheckpoint) and calls getRealPosition() -- so there is no android64 value, and an
@@ -365,5 +386,7 @@ inline constexpr std::size_t kLayerFrameCounter = 0x3e0;   // GJBaseGameLayer in
 #endif
 #undef GDOFF_STATE
 
+#if !defined(GEODE_IS_ARM_MAC)
 #include "mod/gd_globals.hpp"
+#endif
 }  // namespace gdoff

@@ -2298,11 +2298,16 @@ struct RngResetScope {
 };
 inline void rngFixEarly() {
     if (!g_inResetLevel || g_rngEarlyPinned || g_rngEarlySeed == 0 || !g_rngFix || !g_resetLayer || !botDriving()) return;
+#ifdef GEODE_IS_MACOS
+    GameToolbox::fast_srand(g_rngEarlySeed);
+    static_cast<PlayLayer*>(g_resetLayer)->m_randomSeed = g_rngEarlySeed;
+#else
     auto* base = reinterpret_cast<unsigned char*>(geode::base::get());
     auto& seed = *reinterpret_cast<long long*>(base + gdoff::kSeedTriggerRva);
     auto& kept = *reinterpret_cast<long long*>(reinterpret_cast<char*>(g_resetLayer) + kRandomSeedOff);
     seed = g_rngEarlySeed;
     kept = g_rngEarlySeed;
+#endif
     g_rngEarlyPinned = true;
     ++g_rngEarlyPins;
 }
@@ -2310,20 +2315,30 @@ inline void rngFixAfterReset(void* layer) {
     if (!botDriving() || !g_rngFix || !layer) return;
     if (g_rngEarlyPinned) g_rngEarlyPinned = false;   // the in-reset draws were taken from the pinned stream; the end pin below still rewinds it for what follows (as before)
     else if (g_rngEarlySeed != 0) ++g_rngEarlyMissed;           // a reset the early pin did not reach (toggleMenuVisibility not called inside it)
+#ifdef GEODE_IS_MACOS
+    auto& kept = static_cast<PlayLayer*>(layer)->m_randomSeed;
+    if (GameToolbox::getfast_srand() != kept) ++g_rngDrawnInReset;
+    GameToolbox::fast_srand(kRngFixE90);
+    kept = kRngFixE90;
+#else
     auto* base = reinterpret_cast<unsigned char*>(geode::base::get());
     auto& seed = *reinterpret_cast<long long*>(base + gdoff::kSeedTriggerRva);
     auto& kept = *reinterpret_cast<long long*>(reinterpret_cast<char*>(layer) + kRandomSeedOff);
     if (seed != kept) ++g_rngDrawnInReset;
     seed = kRngFixE90;
     kept = kRngFixE90;
+#endif
 }
 inline void rngFixApply() {
+#ifndef GEODE_IS_MACOS
+    // The two variance streams have no corresponding macOS bindings.
     if (!botDriving() || !(g_rngFix || g_rngSeedSet)) return;
     auto* base = reinterpret_cast<unsigned char*>(geode::base::get());
     *reinterpret_cast<long long*>(base + gdoff::kSeedVarIndexRva) =
         g_rngSeedSet ? g_rngSeedEE0 : kRngFixEE0;
     *reinterpret_cast<long long*>(base + gdoff::kSeedVarTableRva) =
         g_rngSeedSet ? g_rngSeedEF8 : kRngFixEF8;
+#endif
 }
 // cfg `attemptone` (off; 1 = on): while the mod drives, every attempt is the level's first.
 // A level can read how many attempts have been made -- an Item Compare or Item Edit with an item

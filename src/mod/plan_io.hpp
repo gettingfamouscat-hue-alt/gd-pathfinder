@@ -208,6 +208,8 @@ inline void warnPlan(const std::string& text) { writeResult(text); g_planWarning
 inline std::string currentPlatform() {
 #if defined(GEODE_IS_WINDOWS)
     return "windows";
+#elif defined(GEODE_IS_MACOS)
+    return "macos";
 #elif defined(GEODE_IS_ANDROID)
     return "android";
 #else

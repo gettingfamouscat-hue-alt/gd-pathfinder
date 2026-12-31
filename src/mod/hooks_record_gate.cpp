@@ -24,6 +24,8 @@
 #include <Geode/modify/DS_Dictionary.hpp>
 #if GEODE_COMP_GD_VERSION >= 22090 && defined(GEODE_IS_WINDOWS)
 #include <Geode/modify/GDFileWriter.hpp>
+#elif defined(GEODE_IS_MACOS)
+#include <Geode/modify/GameLevelManager.hpp>
 #endif
 
 using namespace p1;
@@ -109,6 +111,18 @@ class $modify(RecordGateWriter, GDFileWriter) {
             return true;
         }
         return GDFileWriter::writeAtomic(path, data);
+    }
+};
+#elif defined(GEODE_IS_MACOS)
+// The Mac bindings expose the platformer journal at its caller.
+class $modify(RecordGateJournal, GameLevelManager) {
+    GDSOLVER_HOOK_GUARD()
+    void writePlatformerSaveJournal(GJGameLevel* level) {
+        if (saveBlockActive()) {
+            gate::noteBlocked("save", ++g_blockedSave, "platformer save journal");
+            return;
+        }
+        GameLevelManager::writePlatformerSaveJournal(level);
     }
 };
 #endif

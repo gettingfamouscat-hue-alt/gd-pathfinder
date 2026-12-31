@@ -1,0 +1,31 @@
+name: Apple Silicon
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/macos-arm64]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compile, test and verify arm64
+        run: |
+          set -o pipefail
+          uname -m
+          sysctl -n machdep.cpu.brand_string
+          command -v ninja || brew install ninja
+          bash scripts/build-mac.sh 2>&1 | tee build-mac.log
+      - name: Upload Mac build
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: DaPath-arm64
+          path: |
+            build-mac.log
+            build-mac/damia.dapath.geode
+          retention-days: 7

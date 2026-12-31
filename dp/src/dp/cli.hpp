@@ -1,5 +1,6 @@
 #pragma once
 #include "dp/tickrate.hpp"
+#include <cctype>
 #include <cstdarg>
 // leveldp -- exact-representative layered reachability solver (cube + ship).
 //

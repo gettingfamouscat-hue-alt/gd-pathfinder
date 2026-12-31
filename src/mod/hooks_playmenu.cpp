@@ -195,7 +195,12 @@ void pathfind(Layer* layer, CCObject* sender, bool main) {
         typeinfo_cast<cocos2d::CCTransitionScene*>(cocos2d::CCDirector::sharedDirector()->getRunningScene())) return;
     cancelRequest();
     auto* keys = cocos2d::CCDirector::sharedDirector()->getKeyboardDispatcher();
-    if (keys && keys->getControlKeyPressed()) {
+    bool openFolder = keys && keys->getControlKeyPressed();
+#ifdef GEODE_IS_MACOS
+    // Control-click can be a secondary click on a Mac.
+    openFolder = openFolder || (keys && keys->getCommandKeyPressed());
+#endif
+    if (openFolder) {
         dapath::game::openReplays();
         return;
     }

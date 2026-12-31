@@ -13,7 +13,7 @@
 // Icons are GD's own sprites; a frame the game has not loaded falls back to the text label.
 #include <Geode/platform/cplatform.h>
 
-#ifndef GEODE_IS_WINDOWS
+#ifdef GEODE_IS_MOBILE
 
 namespace touchpad {
 
@@ -332,4 +332,4 @@ inline void update(cocos2d::CCNode* parent) {
 
 }  // namespace touchpad
 
-#endif  // !GEODE_IS_WINDOWS
+#endif  // GEODE_IS_MOBILE

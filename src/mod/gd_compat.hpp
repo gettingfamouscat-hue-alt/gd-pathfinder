@@ -10,6 +10,14 @@
 
 namespace gdcompat {
 
+// The raw trace formats read fixed Windows object sizes and pointer slots.
+// Even a read-only trace must not follow those slots on a different ABI.
+#ifdef GEODE_IS_WINDOWS
+inline constexpr bool kWindowsTraceLayout = true;
+#else
+inline constexpr bool kWindowsTraceLayout = false;
+#endif
+
 // GD's level-string compression. 2.209 put one more int in front of the key; GD's own callers pass -1 there. The key stays 0: no XOR
 // layer, which is what the mod has always asked for. (The plain base64+gzip the mod could write by hand does not load: level_entry.hpp.)
 inline std::string compressLevelString(std::string const& raw) {

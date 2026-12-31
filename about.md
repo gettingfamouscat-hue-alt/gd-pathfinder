@@ -2,7 +2,7 @@
 
 Click **Play** to play normally. Click the blue **Pathfind** button to search for a route. Neither action opens a mode menu.
 
-After a clear, **Shift-click Pathfind** to watch the run or **Ctrl-click Pathfind** to open the folder with your `.gdr2` files.
+After a clear, **Shift-click Pathfind** to watch the run. **Command-click Pathfind** on Mac or **Ctrl-click Pathfind** on Windows opens the folder with your `.gdr2` files.
 
 Choose **Solve** or **Burst** in DaPath's settings. Solve plans a route and checks it in the game. Burst tries short input changes around the spot where you died. Platformer levels use Burst.
 
@@ -12,7 +12,7 @@ Choose **Solve** or **Burst** in DaPath's settings. Solve plans a route and chec
 
 Press **F2** to pause or resume, **F5** to show the playfield during a classic solve and **F9** to return to the level screen.
 
-DaPath follows the game's frame interval and keeps your click settings. Leave **Bypass FPS** and **Bypass TPS** at zero for automatic detection. If a bypass hides its rate, enter its target in the matching field. Restart the search after changing timing. CBF Physics Bypass runs trials in real time.
+DaPath follows the game's frame interval and keeps your click settings. Leave **Bypass FPS** and **Bypass TPS** at zero for automatic detection. If a bypass hides its rate, enter its target in the matching field. On Mac, set **Bypass TPS** for custom physics rates outside CBF. Restart the search after changing timing. CBF Physics Bypass runs trials in real time.
 
 DaPath marks runs as tool-assisted. They don't count toward game records. Turn off other bots and noclip before starting.
 

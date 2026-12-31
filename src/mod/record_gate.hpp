@@ -37,6 +37,38 @@
 namespace p1 {
 namespace gate {
 
+#ifdef GEODE_IS_MACOS
+// On macOS the journal write can be blocked, but onQuit may already have
+// changed the save held in memory. Retain the level across the scene change
+// and put back those fields before GD can serialize them in a later save.
+class PlatformerBackup {
+    geode::Ref<GJGameLevel> level;
+    std::string state, replay;
+    int levelVersion = 0, formatVersion = 0;
+    bool enabled = false;
+
+public:
+    explicit PlatformerBackup(GJGameLevel* target) : level(target) {
+        if (!target) return;
+        state = target->m_platformerSave;
+        replay = target->m_platformerSaveReplay;
+        levelVersion = target->m_platformerSaveLevelVersion;
+        formatVersion = target->m_platformerSaveFormatVersion;
+        enabled = target->m_enablePlatformerSave;
+    }
+
+    void restore() {
+        auto* target = level.data();
+        if (!target) return;
+        target->m_platformerSave.swap(state);
+        target->m_platformerSaveReplay.swap(replay);
+        target->m_platformerSaveLevelVersion = levelVersion;
+        target->m_platformerSaveFormatVersion = formatVersion;
+        target->m_enablePlatformerSave = enabled;
+    }
+};
+#endif
+
 // ---- the request's own fields, read through the DLL's exported getters ------------------------
 //
 // The accessors are inline in the SDK's header, so the mod would read the request at the offsets

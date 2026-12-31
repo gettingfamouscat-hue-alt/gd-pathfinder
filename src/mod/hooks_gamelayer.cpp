@@ -1,6 +1,7 @@
 // GJBaseGameLayer hook: tick control, fast loop, replay/serve, section solver, tracing.
 #include "mod/tickrate.hpp"
 #include "dapath.hpp"
+#include "mod/gd_compat.hpp"
 #include "mod/gd_raw.hpp"
 #include "mod/playlayer_helpers.hpp"
 #include "mod/profsample.hpp"
@@ -2522,7 +2523,9 @@ class $modify(GJBaseGameLayer) {
                       "the byte 0x3aba00 raises and pauseGame tests first");
         if (!pl || !pl->m_levelEndAnimationStarted) return;
         pl->m_levelEndAnimationStarted = false;
+#ifndef GEODE_IS_MACOS
         *(reinterpret_cast<uint8_t*>(pl) + gdoff::kPlayLayerEndLatch) = 0;   // checkForEnd's latch
+#endif
     }
 
     // A checkpoint taken where the physics stands. After a secStep during a mirror transition the
@@ -2740,12 +2743,17 @@ class $modify(GJBaseGameLayer) {
         r.nextInput = g_nextInput;
         r.nextToggle = g_nextToggle;
         {
+#ifdef GEODE_IS_MACOS
+            // The 2.2091 Mac bindings expose the trigger stream. The two
+            // variance globals have no equivalent public accessors.
+            r.seedTrig = GameToolbox::getfast_srand();
+#else
             auto* base = reinterpret_cast<unsigned char*>(geode::base::get());
             r.seedTrig = *reinterpret_cast<long long*>(base + gdoff::kSeedTriggerRva);
             r.seedVarIndex = *reinterpret_cast<long long*>(base + gdoff::kSeedVarIndexRva);
             r.seedVarTable = *reinterpret_cast<long long*>(base + gdoff::kSeedVarTableRva);
-            r.seedKept = *reinterpret_cast<long long*>(reinterpret_cast<char*>(this)
-                                                       + gdoff::kLayerRandomSeed);
+#endif
+            r.seedKept = m_randomSeed;
         }
         cpflight::captureCamera(this, r.camera);
         cpflight::captureArea(this, r.area);
@@ -2800,12 +2808,15 @@ class $modify(GJBaseGameLayer) {
         pl->m_damageVerified = r.damageVerified;
         reinterpret_cast<char*>(m_player1)[kOobLatchOff] = (char)r.oobLatch;
         {
+#ifdef GEODE_IS_MACOS
+            GameToolbox::fast_srand(r.seedTrig);
+#else
             auto* base = reinterpret_cast<unsigned char*>(geode::base::get());
             *reinterpret_cast<long long*>(base + gdoff::kSeedTriggerRva) = r.seedTrig;
             *reinterpret_cast<long long*>(base + gdoff::kSeedVarIndexRva) = r.seedVarIndex;
             *reinterpret_cast<long long*>(base + gdoff::kSeedVarTableRva) = r.seedVarTable;
-            *reinterpret_cast<long long*>(reinterpret_cast<char*>(this) + gdoff::kLayerRandomSeed) =
-                r.seedKept;
+#endif
+            m_randomSeed = r.seedKept;
         }
         cpflight::restoreCamera(this, r.camera);
         if (diag) cpflight::objLine(this, "reset", r.tick);
@@ -8215,7 +8226,11 @@ class $modify(GJBaseGameLayer) {
             static std::ofstream s_rng; static long long s_last = -2; static int s_att = -1; static const void* s_layer = nullptr;
             if (s_layer != this) { s_layer = this; s_att = -1; s_last = -1; }   // a new level in a one-session run (a new layer): the first row of its attempt starts from before = -1 even when the attempt number repeats
             if (!s_rng.is_open()) { s_rng.open(std::string(DATA_DIR) + "/rngtrace.csv", std::ios::trunc); s_rng << "attempt,tick,before,after\n"; }
+#ifdef GEODE_IS_MACOS
+            const long long v = GameToolbox::getfast_srand() & 0xffffffffULL;
+#else
             const long long v = *reinterpret_cast<const long long*>(reinterpret_cast<const unsigned char*>(geode::base::get()) + gdoff::kSeedTriggerRva) & 0xffffffffLL;
+#endif
             if (g_attempt != s_att) { s_att = g_attempt; s_last = -1; }
             if (v != s_last) { s_rng << g_attempt << "," << g_tick << "," << s_last << "," << v << "\n"; s_rng.flush(); s_last = v; }
         }
@@ -8747,12 +8762,12 @@ class $modify(GJBaseGameLayer) {
         if (isP1 && g_cfg.hwWatch != 0 && g_started && !g_sessionOver) hwwatch::tick(player, (long long)g_tick, std::string(DATA_DIR));
         // cfg `ctraw=t0,t1`: the player's bytes at the entry of the collision pass and at its exit (ctraw.csv), for porting the pass as a pure
         // function (notes/collision-state-table-2091-1027.md). Entry = after PlayerObject::update, which is what collidedWith* read.
-        const bool raw = g_cfg.ctRawT1 >= g_cfg.ctRawT0 && g_started && !g_sessionOver && !secsolve::g_active
+        const bool raw = gdcompat::kWindowsTraceLayout && g_cfg.ctRawT1 >= g_cfg.ctRawT0 && g_started && !g_sessionOver && !secsolve::g_active
                          && (long long)g_tick >= g_cfg.ctRawT0 && (long long)g_tick <= g_cfg.ctRawT1
                          && (player == m_player1 || (g_cfg.ctRawP2 && player == m_player2));
         // cfg `rectcache=t0,t1` (needs grouptrace=1): what checkCollisions will read of each tracked object -- the dirty byte at +0x368 (set: the pass rebuilds the cache through vtable+0x4a0 before it
         // tests the overlap; clear: the cached rect at +0x358 is used as it stands) and the cached rect itself, beside the node position. Plain reads; no virtual call, so nothing is refreshed by looking.
-        const bool rcOn = isP1 && g_cfg.rcT1 >= g_cfg.rcT0 && grouptrace::g_on && g_started && !g_sessionOver && !secsolve::g_active
+        const bool rcOn = gdcompat::kWindowsTraceLayout && isP1 && g_cfg.rcT1 >= g_cfg.rcT0 && grouptrace::g_on && g_started && !g_sessionOver && !secsolve::g_active
             && (long long)g_tick >= g_cfg.rcT0 && (long long)g_tick <= g_cfg.rcT1;
         auto rectCacheRows = [&](int phase) {
           if (rcOn) {

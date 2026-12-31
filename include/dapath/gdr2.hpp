@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -273,12 +274,24 @@ inline void save(const std::filesystem::path& path, const Replay& r) {
     const auto data = encode(r);
     auto temp = path;
     temp += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+#if defined(_WIN32) || defined(__cpp_lib_ios_noreplace)
     std::ofstream out(temp, std::ios::binary | std::ios::noreplace);
     detail::check(out.good(), "GDR2: cannot create temporary output file");
+#else
+    // Older Apple libc++ versions lack ios::noreplace. Keep exclusive creation.
+    auto* out = std::fopen(temp.c_str(), "wbx");
+    detail::check(out != nullptr, "GDR2: cannot create temporary output file");
+#endif
     try {
+#if defined(_WIN32) || defined(__cpp_lib_ios_noreplace)
         out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
         out.close();
         detail::check(out.good(), "GDR2: failed to write replay");
+#else
+        const auto n = std::fwrite(data.data(), 1, data.size(), out);
+        const int status = std::fclose(out);
+        detail::check(n == data.size() && status == 0, "GDR2: failed to write replay");
+#endif
         std::filesystem::rename(temp, path);
     } catch (...) {
         std::error_code ignored;
