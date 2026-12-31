@@ -36,7 +36,10 @@ chmod +x "$cli"
 mkdir -p "$tools/geode/bin/6.1.0"
 unzip -oqj "$tools/sdk-mac.zip" '*Geode.dylib' -d "$tools/geode/bin/6.1.0"
 export PATH="$tools/cli:$PATH"
+# Build Codegen from the pinned bindings. The rolling download can generate
+# includes for SDK headers that Geode 6.1 does not provide.
 cmake -S . -B build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DSKIP_BUILDING_CODEGEN=OFF \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
     -DGEODE_CLI="$cli" -DGEODE_TARGET_PLATFORM=MacOS
 cmake --build build-mac --parallel "${JOBS:-3}" -- -k 0
